@@ -1,53 +1,53 @@
-[English](README.md) · [Polski](README.pl.md)
+[Polski](README.md) · [English](README.en.md)
 
-# Agent Wrapped 2026: your year with an AI agent
+# Agent Wrapped 2026: Twój rok z agentem AI
 
-AI Wrapped, a Spotify Wrapped style year in review for your work with AI coding agents. This Claude Code skill (it also works with Codex) counts the numbers from your Claude Code, Codex and Antigravity history, on your own machine. It turns it into animated 9:16 cards with sarcastic texts, like achievement pop-ups in video games, and a video made of them.
+AI Wrapped, czyli podsumowanie roku pracy z agentem AI w stylu Spotify Wrapped. Skill dla Claude Code (działa też z Codexem) zlicza na Twoim komputerze dane z historii Claude Code, Codexa i Antigravity. Robi z niej animowane karty 9:16 z sarkastycznymi tekstami, jak komunikaty o osiągnięciach w grach, i film z tych kart.
 
-> The card texts are in Polish only. The agent talks to you in your language.
+![Strona z wynikami: film i przyciski do pobrania filmu i obrazów kart](docs/galeria.png)
 
-![Results page: the video and the buttons to download it and the card images](docs/galeria.png)
+## Co dostajesz
 
-## What you get
+Lokalną stronę, na której oglądasz swój film. Dwa przyciski pobierają film i obrazy kart (plik ZIP z obrazami PNG). Te same pliki leżą w folderze `~/AI-Wrapped-2026/`:
 
-A local page where you watch your video. Two buttons download the video and the card images (a ZIP file with PNG images). The same files are in `~/AI-Wrapped-2026/`:
+- **film** 9:16 (1080 × 1920, ok. półtorej minuty) z Twoich kart, z przejściami między nimi, przyspieszony 1,23 raza,
+- **obraz każdej karty** (PNG), także spakowane w jeden plik ZIP.
 
-- **a video**, 9:16 (1080 × 1920, about a minute and a half), made of your cards with transitions between them, played 1.23 times faster,
-- **an image of every card** (PNG), also packed in one ZIP file.
+Karty po kolei: Okładka, Tokeny, Udział agentów (gdy używasz co najmniej dwóch), Seria dni (kalendarz roku w 3D), Polecenia dziennie, Powiedzonka (które zwroty ze stałej listy najczęściej piszesz agentowi; karta ma jeden z 20 układów), Rodzaj pracy, Typ (jedno z 27 zwierząt, każde z pikselowym rysunkiem), Porównanie z innymi (tylko za zgodą; gdy uczestników jest co najmniej 100, tylko przy wyniku w lepszej połowie) i Karta postaci.
 
-The cards, in order: Cover, Tokens, Agent share (only if you use at least two agents), Day streak (your year as a 3D calendar), Prompts per day, Catchphrases (which phrases from a fixed list you write to the agent most often; the card uses one of 20 layouts), Kind of work, Type (one of 27 animals, each with a pixel-art emblem), Comparison with others (only with your consent; with 100 or more participants, only when your result is in the better half) and Character sheet.
+![Cztery karty z przykładowymi danymi](docs/karty.png)
 
-![Four cards with sample data](docs/karty.png)
+Teksty kart są po polsku.
 
-## Your conversations stay with you
+## Twoje rozmowy zostają u Ciebie
 
-- Python scripts do the counting on your machine. The agent does not read your conversations: the scripts give it only numbers and category names, never the text of your prompts.
-- The scripts send nothing anywhere. The one exception is the Comparison card: the agent asks for consent, and only after a "yes" a script sends three things to the skill author's server: a random install ID, the year and your token count. Without consent there is no card and nothing goes to the server.
-- The agent itself talks to its provider's servers as always, so the numbers and your answers in this conversation go there like any other conversation with it.
-- The scripts read Claude Code (`~/.claude/`), Codex (`~/.codex/`) and Antigravity (`~/.gemini/antigravity/`). A missing agent is fine.
+- Liczą skrypty w Pythonie, na Twoim komputerze. Agent nie czyta Twoich rozmów: skrypty podają mu tylko liczby i nazwy kategorii, bez treści poleceń.
+- Skrypty niczego nie wysyłają. Wyjątek to porównanie z innymi: agent pyta o zgodę, a po „tak” skrypt wysyła na serwer autora skilla trzy rzeczy: losowy numer instalacji, rok i liczbę tokenów. Bez zgody karty nie ma i nic nie idzie na serwer.
+- Sam agent rozmawia, jak zawsze, z serwerem swojego dostawcy, więc liczby i Twoje odpowiedzi w tej rozmowie trafiają tam tak samo jak każda inna rozmowa z nim.
+- Skrypty czytają: Claude Code (`~/.claude/`), Codex (`~/.codex/`), Antigravity (`~/.gemini/antigravity/`). Brak któregoś agenta nie przeszkadza.
 
-## Install and run
+## Jak zainstalować i uruchomić
 
-Paste this into Claude Code (or Codex):
+Wklej to w Claude Code (albo w Codexie):
 
 ```
-Clone https://github.com/lukaszhodorowicz/Agent-Wrapped-2026 into ~/.claude/skills/rok-z-agentem, read its SKILL.md and make my AI Wrapped.
+Pobierz https://github.com/lukaszhodorowicz/Agent-Wrapped-2026 do ~/.claude/skills/rok-z-agentem, przeczytaj jego SKILL.md i zrób mój AI Wrapped.
 ```
 
-That is all. The agent installs what the video needs by itself, all in the folder `~/.cache/rok-z-agentem/venv`: Python libraries (playwright, Pillow), a Chromium browser to record the video (only if you have no Chrome) and ffmpeg (only if your system has none). Then it collects the numbers, asks you how to sign your cards (for example @ania.pisze) and whether you want the comparison with others, and finally renders the video. It usually takes about half an hour. At the end you get the address of the local page with the results. You need Python 3.9 or newer.
+To wszystko. Agent sam instaluje to, czego potrzeba do filmu, wszystko w osobnym folderze `~/.cache/rok-z-agentem/venv`: biblioteki Pythona (playwright, Pillow), przeglądarkę Chromium do nagrania filmu (tylko gdy nie masz Chrome) i ffmpeg (tylko gdy nie ma go w systemie). Potem zbiera liczby, pyta, jak podpisać karty (np. @ania.pisze) i czy chcesz porównania z innymi, a na koniec robi film. Całość trwa zwykle około pół godziny. Na końcu dostajesz adres lokalnej strony z wynikami. Potrzebny jest Python 3.9 albo nowszy.
 
-Already installed? Type `make my AI Wrapped for this year`.
+Skill jest już zainstalowany? Napisz `zrób mój rok z agentem`.
 
-## For the curious
+## Dla dociekliwych
 
-- `SKILL.md`: step-by-step instructions for the agent (in Polish).
-- `references/dane-kart.md`: the data the scripts hand over to the cards.
-- `dane/teksty.json`: every card text, with the rules for when each one fits.
-- `dane/film.json`: card order, transitions and video speed.
-- `serwer/`: the comparison server (one file, SQLite, stores only the install ID, the year and the token count).
+- `SKILL.md`: instrukcja dla agenta, krok po kroku.
+- `references/dane-kart.md`: opis danych, które skrypty przekazują kartom.
+- `dane/teksty.json`: wszystkie teksty kart z regułami, kiedy który pasuje.
+- `dane/film.json`: kolejność kart, przejścia i tempo filmu.
+- `serwer/`: serwer porównania (jeden plik, SQLite, zapisuje tylko numer instalacji, rok i liczbę tokenów).
 
-## License and credits
+## Licencja i podziękowania
 
-Code: [MIT](LICENSE). Fonts Bricolage Grotesque and Figtree (embedded in `karty/fonts.css`): SIL Open Font License 1.1, license texts in `licencje/`. Agent icons: [Lobe Icons](https://github.com/lobehub/lobe-icons) (MIT). Claude Code, Codex and Antigravity names and logos belong to their owners; this is an independent project, not affiliated with Anthropic, OpenAI or Google.
+Kod: [MIT](LICENSE). Czcionki Bricolage Grotesque i Figtree (wbudowane w `karty/fonts.css`): SIL Open Font License 1.1, teksty licencji w `licencje/`. Ikony agentów: [Lobe Icons](https://github.com/lobehub/lobe-icons) (MIT). Nazwy i znaki Claude Code, Codex i Antigravity należą do ich właścicieli; to niezależny projekt, bez związku z Anthropic, OpenAI ani Google.
 
-Author: [Łukasz Hodorowicz](https://lukaszhodorowicz.pl).
+Autor: [Łukasz Hodorowicz](https://lukaszhodorowicz.pl).
