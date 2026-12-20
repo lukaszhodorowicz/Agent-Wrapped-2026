@@ -712,7 +712,7 @@
   "porownanie": {
     "_opis": "Karta Porównanie z innymi (D-2026-12-18-05), tylko po zgodzie użytkownika. pytania_o_zgode: tekst, który agent mówi przed pytaniem o zgodę (SKILL.md, krok 4), zanim bin/porownaj.py cokolwiek wyśle. naglowek: nagłówek karty. procent: tekst przy co najmniej prog_uczestnikow uczestnikach, miejsce: tekst przy mniejszej liczbie. ranking: krótka wartość wiersza Ranking karty końcowej (DANE.porownanie.tekst). Pola: {TOP} top procent (3, 0,9), {MIEJSCE} miejsce (4), {U} liczba uczestników (30), {UCZESTNICY} uczestnicy z formą po słowie wśród (30 użytkowników, 1 użytkownika). status do akceptu: tekst zaproponowany przez agenta, czeka na zgodę autora.",
     "pytania_o_zgode": [
-      "Nowe zadanie poboczne: Sprawdź, czy inni też są tak odklejeni. Do tego potrzebujemy porównać Twoje zużycie tokenów z innymi. Wymaga to Twojej zgody. Skill wyśle na serwer autora tylko trzy rzeczy: rok, łączną liczbę tokenów zużytych w nim przez Twoich agentów i losowy numer tej instalacji skilla (nie wskazuje on Ciebie). Z tych liczb nie da się odczytać, o czym piszesz, nad czym pracujesz ani jakiego agenta używasz. Twoje brudne grzeszki są bezpieczne. Serio ;)"
+      "Skill porówna Twoje zużycie tokenów z innymi użytkownikami. Wymaga to Twojej zgody. Wyśle na serwer autora tylko trzy rzeczy: rok, łączną liczbę tokenów zużytych w nim przez Twoich agentów i losowy numer tej instalacji skilla (nie wskazuje on Ciebie). Z tych liczb nie da się odczytać, o czym piszesz, nad czym pracujesz ani jakiego agenta używasz. Zgadzasz się na porównanie z innymi?"
     ],
     "naglowek": "Jak Ci poszło w porównaniu do innych?",
     "prog_uczestnikow": 100,

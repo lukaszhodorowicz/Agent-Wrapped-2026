@@ -80,13 +80,9 @@ Pole na własny podpis okienko daje samo. Formę płci (`m`, `k`, `?`) ustalasz 
 
 ## Krok 4: porównanie z innymi
 
-Najpierw mówisz:
+Pytasz okienkiem wyboru. Cały tekst niżej idzie do pola pytania okienka, dosłownie, bez skracania; nie piszesz go wcześniej osobno ani własnymi słowami:
 
-> Nowe zadanie poboczne: Sprawdź, czy inni też są tak odklejeni. Do tego potrzebujemy porównać Twoje zużycie tokenów z innymi. Wymaga to Twojej zgody. Skill wyśle na serwer autora tylko trzy rzeczy: rok, łączną liczbę tokenów zużytych w nim przez Twoich agentów i losowy numer tej instalacji skilla (nie wskazuje on Ciebie). Z tych liczb nie da się odczytać, o czym piszesz, nad czym pracujesz ani jakiego agenta używasz. Twoje brudne grzeszki są bezpieczne. Serio ;)
-
-Potem pytasz okienkiem wyboru:
-
-> Zgadzasz się na porównanie z innymi?
+> Skill porówna Twoje zużycie tokenów z innymi użytkownikami. Wymaga to Twojej zgody. Wyśle na serwer autora tylko trzy rzeczy: rok, łączną liczbę tokenów zużytych w nim przez Twoich agentów i losowy numer tej instalacji skilla (nie wskazuje on Ciebie). Z tych liczb nie da się odczytać, o czym piszesz, nad czym pracujesz ani jakiego agenta używasz. Zgadzasz się na porównanie z innymi?
 
 Opcje:
 - „Tak, porównaj”, opis: „Wyślę te trzy rzeczy, a w filmie pojawi się karta rankingu.”
@@ -138,7 +134,7 @@ Uruchamiasz w tle:
 $PY bin/eksport.py --wyjscie ~/AI-Wrapped-R --cicho
 ```
 
-Co kilka minut czytasz `~/.cache/rok-z-agentem/postep.json` (pola `gotowe` i `wszystkie`) i mówisz, podstawiając liczby:
+Co kilka minut czytasz `~/.cache/rok-z-agentem/postep.json` (pola `gotowe` i `wszystkie`). Gdy `gotowe` jest większe od 0 i zmieniło się od ostatniego razu, mówisz, podstawiając liczby (nic innego, bez zapowiedzi „odezwę się”):
 
 > Gotowe {N} z {M} kart.
 
