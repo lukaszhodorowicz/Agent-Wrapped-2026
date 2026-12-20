@@ -273,7 +273,7 @@ porownanie: {
 
 - Pokazywanie: `pokaz: false` (słaby wynik, np. „top 78%”) znaczy, że karta Porównanie nic nie pokazuje (jak bez danych), a karta końcowa nie ma wiersza Ranking. Tryb miejsce ma zawsze `pokaz: true`.
 - Karta: nagłówek nad panelem, w panelu wielka liczba „top 5%” (tryb procent) albo „5.” z podpisem „miejsce” (tryb miejsce), tekst `wariant` w trzech blokach. Bez kapsuły i bez liczb na dole (jak karta Polecenia dziennie). `?probka` pokazuje dane przykładowe tylko wtedy, gdy porównania do pokazania nie ma.
-- Teksty: `dane/teksty.json`, sekcja `porownanie` (trzy pytania o zgodę, nagłówek, tekst procent i tekst miejsca). Tekst procent zatwierdził autor 18.12.2026. Tekst miejsca („Jesteś na {MIEJSCE}. miejscu wśród {UCZESTNICY}. Brawo. No i patrz od razu dostajesz medal!”) zatwierdził autor 20.12.2026.
+- Teksty: `dane/teksty.json`, sekcja `porownanie` (tekst przed pytaniem o zgodę, nagłówek, tekst procent i tekst miejsca). Tekst procent zatwierdził autor 18.12.2026. Tekst miejsca („Jesteś na {MIEJSCE}. miejscu wśród {UCZESTNICY}. Brawo. No i patrz od razu dostajesz medal!”) zatwierdził autor 20.12.2026.
 
 ## Zasady dla kart
 

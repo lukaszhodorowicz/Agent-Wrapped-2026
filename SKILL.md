@@ -69,17 +69,31 @@ Skrypt czyta Claude Code (`~/.claude/`), Codex (`~/.codex/`) i Antigravity (`~/.
 
 ## Krok 3: podpis
 
-Mówisz (za `{nazwa}` wstawiasz `@` i nazwę użytkownika, którą znasz albo bierzesz z systemu):
+Pytasz okienkiem wyboru (w Claude Code narzędzie AskUserQuestion; agent bez takiego narzędzia, np. Codex, pyta zwykłym tekstem i wypisuje opcje). Za `{nazwa}` wstawiasz `@` i nazwę konta użytkownika na tym komputerze.
 
 > Jak podpisać Twoje karty? Na przykład @ania.pisze. Jeśli nic nie wymyślisz, podpiszę je {nazwa}.
 
-Formę płci (`m`, `k`, `?`) ustalasz sam, nie pytasz.
+Opcje:
+- `{nazwa}`, opis: „Podpis z nazwy Twojego konta na tym komputerze.”
+- imię użytkownika, opis: „Twoje imię.”: tylko gdy je znasz; gdy nie znasz, druga opcja to `{nazwa}` bez `@`.
+
+Pole na własny podpis okienko daje samo. Formę płci (`m`, `k`, `?`) ustalasz sam, nie pytasz.
 
 ## Krok 4: porównanie z innymi
 
-Trzy pytania o zgodę są w `dane/teksty.json`, w liście `porownanie.pytania_o_zgode`. Przeczytaj je narzędziem do czytania plików, wylosuj jedno kodem (`python3 -c "import random; print(random.randint(1, 3))"`) i zadaj je dosłownie. Zaraz po nim mówisz:
+Najpierw mówisz:
 
-> Wyślę na serwer autora tego skilla tylko trzy rzeczy: losowy numer instalacji, rok i liczbę tokenów, czyli miarę tego, ile tekstu przetworzył Twój agent.
+> Nowe zadanie poboczne: Sprawdź, czy inni też są tak odklejeni. Do tego potrzebujemy porównać Twoje zużycie tokenów z innymi. Wymaga to Twojej zgody. Skill wyśle na serwer autora tylko trzy rzeczy: rok, łączną liczbę tokenów zużytych w nim przez Twoich agentów i losowy numer tej instalacji skilla (nie wskazuje on Ciebie). Z tych liczb nie da się odczytać, o czym piszesz, nad czym pracujesz ani jakiego agenta używasz. Twoje brudne grzeszki są bezpieczne. Serio ;)
+
+Potem pytasz okienkiem wyboru:
+
+> Zgadzasz się na porównanie z innymi?
+
+Opcje:
+- „Tak, porównaj”, opis: „Wyślę te trzy rzeczy, a w filmie pojawi się karta rankingu.”
+- „Nie, pomiń”, opis: „Nic nie wysyłam, film powstanie bez karty rankingu.”
+
+Zgoda to tylko wybór „Tak, porównaj” (albo wpisane wprost „tak”). Każda inna odpowiedź znaczy „nie”.
 
 Po „tak”:
 

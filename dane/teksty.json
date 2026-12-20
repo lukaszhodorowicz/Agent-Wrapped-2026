@@ -710,11 +710,9 @@
     ]
   },
   "porownanie": {
-    "_opis": "Karta Porównanie z innymi (D-2026-12-18-05), tylko po zgodzie użytkownika. pytania_o_zgode: agent losuje jedno i pyta nim, zanim bin/porownaj.py cokolwiek wyśle. naglowek: nagłówek karty. procent: tekst przy co najmniej prog_uczestnikow uczestnikach, miejsce: tekst przy mniejszej liczbie. ranking: krótka wartość wiersza Ranking karty końcowej (DANE.porownanie.tekst). Pola: {TOP} top procent (3, 0,9), {MIEJSCE} miejsce (4), {U} liczba uczestników (30), {UCZESTNICY} uczestnicy z formą po słowie wśród (30 użytkowników, 1 użytkownika). status do akceptu: tekst zaproponowany przez agenta, czeka na zgodę autora.",
+    "_opis": "Karta Porównanie z innymi (D-2026-12-18-05), tylko po zgodzie użytkownika. pytania_o_zgode: tekst, który agent mówi przed pytaniem o zgodę (SKILL.md, krok 4), zanim bin/porownaj.py cokolwiek wyśle. naglowek: nagłówek karty. procent: tekst przy co najmniej prog_uczestnikow uczestnikach, miejsce: tekst przy mniejszej liczbie. ranking: krótka wartość wiersza Ranking karty końcowej (DANE.porownanie.tekst). Pola: {TOP} top procent (3, 0,9), {MIEJSCE} miejsce (4), {U} liczba uczestników (30), {UCZESTNICY} uczestnicy z formą po słowie wśród (30 użytkowników, 1 użytkownika). status do akceptu: tekst zaproponowany przez agenta, czeka na zgodę autora.",
     "pytania_o_zgode": [
-      "Nowe zadanie poboczne: Sprawdź, czy inni też są tak odklejeni. Do tego potrzebujemy porównać Twoje zużycie tokenów z innymi. Zgadzasz się? Twoje brudne grzeszki są bezpieczne. Serio ;) Zgoda?",
-      "Nowe zadanie poboczne: Zobaczmy, kto ma większego... świra na punkcie wydawania tokenów. Ta funkcja porówna Twoje zużycie tokenów z innymi. Odważysz się?",
-      "Chcesz wiedzieć, czy to już nałóg, czy dopiero hobby? Sprawdźmy. Do tego potrzebujemy porównać Twoje zużycie tokenów z innymi. Zobaczmy, czy mamy już wypisywać receptę."
+      "Nowe zadanie poboczne: Sprawdź, czy inni też są tak odklejeni. Do tego potrzebujemy porównać Twoje zużycie tokenów z innymi. Wymaga to Twojej zgody. Skill wyśle na serwer autora tylko trzy rzeczy: rok, łączną liczbę tokenów zużytych w nim przez Twoich agentów i losowy numer tej instalacji skilla (nie wskazuje on Ciebie). Z tych liczb nie da się odczytać, o czym piszesz, nad czym pracujesz ani jakiego agenta używasz. Twoje brudne grzeszki są bezpieczne. Serio ;)"
     ],
     "naglowek": "Jak Ci poszło w porównaniu do innych?",
     "prog_uczestnikow": 100,
