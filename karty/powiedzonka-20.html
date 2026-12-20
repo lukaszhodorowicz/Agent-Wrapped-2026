@@ -1,0 +1,730 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AI Wrapped: powiedzonka, miarka polecenia</title>
+    <script>
+      (function () {
+        var d = new URLSearchParams(location.search).get("d");
+        document.write(
+          '<script src="' + (d ? "dane-" + d : "dane") + '.js"><\/script>',
+        );
+      })();
+    </script>
+    <link rel="stylesheet" href="fonts.css" />
+    <link rel="stylesheet" href="base.css" />
+    <style>
+      /* KARTA POWIEDZONKA, UKŁAD 20 „Miarka polecenia”. Wzór „limonka z pazurem”, szkielet z tokeny.html.
+         Dane: DANE.powiedzonka.mediana_znakow (długość taśmy), zwrot z miejsca 1 (duży napis nad taśmą,
+         od zera, klamra pod nim opiera się o taśmę; skala umowna), DANE.rok, DANE.uzytkownik.
+         Na karcie tylko zatwierdzony tekst: „SMS ma 160 znaków. Twoje przeciętne polecenie: 70. Pół SMS-a i agent już wie”.
+         Trzecie zdanie („Pół SMS-a…”) tylko, gdy mediana jest blisko połowy SMS-a: od 60 do 100 znaków
+         (stała POL_SMS w skrypcie). Przy innej medianie karta pokazuje dwa pierwsze zdania.
+         Adres:
+           ?p=1..6  zestaw kolorów (domyślnie 2, róż; 5-6 jaskrawe odwrócone),
+           ?k=0..1  kamera (domyślnie 1),
+           ?d=nazwa plik danych dane-<nazwa>.js (np. ?d=maly),
+           ?static  gotowy kadr bez animacji.
+
+         ANIMACJA (k=0 i k=1, kadr końcowy gotowy ok. 7 s, nagranie 10 s):
+           0,2 s        metalowa końcówka taśmy spada na zero; 0,3 s zwój wskakuje, kręcąc się;
+           0,8-3,4 s    zwój toczy się w prawo i rozwija taśmę do mediany, przestrzeliwuje o 5 działek
+                        (2,36 s, karta drga), wraca, drga coraz słabiej i staje;
+           3,45 s       zwrot z miejsca 1 wbija się nad taśmą jak pieczątka, klamra pod nim rysuje się;
+           4,0-4,7 s    dwa zdania wjeżdżają słowo po słowie; 4,7 s liczba wpada z hukiem, licznik
+                        przestrzeliwuje do 130% i wraca (do 5,8 s);
+           5,8 / 6,0 s  „Pół SMS-a” i „i agent już wie” dostają zakreślenie i błysk; 6,3 s stopka.
+         KAMERA k=1: zbliżenie na końcówkę i zwój, jazda za zwojem do końca taśmy, trzymanie końca, gdy taśma
+           drga, szybki powrót na napis na taśmie w chwili pieczątki, odjazd na zdania, lekki najazd przy
+           zakreśleniu, odjazd z odbiciem do pełnego kadru (6,9 s). Kadr końcowy stoi do 10 s. */
+      .card {
+        --bg: #0a0a0a;
+        --fg: #fff;
+        --acc: #ff4fa3;
+        --ink: #0a0a0a;
+        --cap: #fff;
+        --muted: rgba(255, 255, 255, 0.56);
+        --line: rgba(255, 255, 255, 0.15);
+        --us: 0.8s; /* start rozwijania */
+        --ud: 2.6s; /* czas rozwijania z drganiem */
+        --g2: 4s; /* zdania */
+        --g3: 5.8s; /* zakreślenie */
+        color: var(--fg);
+      }
+      .cam {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1080px;
+        height: 1920px;
+        transform-origin: 0 0;
+        will-change: transform;
+      }
+
+      /* drgnięcie całej karty, gdy taśma przestrzeliwuje */
+      .card.go {
+        animation: shake 0.3s linear calc(var(--us) + var(--ud) * 0.6);
+      }
+      @keyframes shake {
+        0%,
+        100% {
+          translate: 0 0;
+          rotate: 0deg;
+        }
+        15% {
+          translate: -10px 6px;
+          rotate: -0.6deg;
+        }
+        35% {
+          translate: 9px -5px;
+          rotate: 0.5deg;
+        }
+        55% {
+          translate: -6px 3px;
+          rotate: -0.25deg;
+        }
+        75% {
+          translate: 3px -2px;
+        }
+      }
+
+      /* TAŚMA: pas z podziałką, metalowa końcówka na zerze, zwój na końcu */
+      .tape {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1080px;
+        height: 1px;
+      }
+      .rev {
+        position: absolute;
+        overflow: hidden;
+      }
+      .band {
+        position: absolute;
+        left: 0;
+        top: 0;
+        background: var(--acc);
+      }
+      .band svg {
+        position: absolute;
+        left: 0;
+        top: 0;
+        overflow: visible;
+      }
+      .band .tk {
+        stroke: var(--ink);
+        stroke-linecap: butt;
+      }
+      .lbl {
+        position: absolute;
+        font-size: 60px;
+        line-height: 1;
+        color: var(--ink);
+        white-space: nowrap;
+      }
+      .go .rev {
+        animation: unroll var(--ud) linear var(--us) both;
+      }
+      @keyframes unroll {
+        0% {
+          width: 0;
+          animation-timing-function: cubic-bezier(0.45, 0, 0.3, 1);
+        }
+        60% {
+          width: calc(var(--Wr) + 5 * var(--u));
+          animation-timing-function: ease-in-out;
+        }
+        72% {
+          width: calc(var(--Wr) - 2.2 * var(--u));
+          animation-timing-function: ease-in-out;
+        }
+        82% {
+          width: calc(var(--Wr) + 1.2 * var(--u));
+          animation-timing-function: ease-in-out;
+        }
+        90% {
+          width: calc(var(--Wr) - 0.5 * var(--u));
+          animation-timing-function: ease-in-out;
+        }
+        96% {
+          width: calc(var(--Wr) + 0.2 * var(--u));
+          animation-timing-function: ease-in-out;
+        }
+        100% {
+          width: var(--Wr);
+        }
+      }
+
+      .capw {
+        position: absolute;
+      }
+      .cap {
+        width: 100%;
+        height: 100%;
+        border-radius: 7px;
+        background: var(--cap);
+        display: grid;
+        align-content: center;
+        justify-items: center;
+        gap: 60px;
+      }
+      .cap i {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: var(--ink);
+        opacity: 0.55;
+      }
+      .go .capw {
+        animation: capdrop 0.7s linear 0.2s both;
+      }
+      @keyframes capdrop {
+        0% {
+          transform: translateY(-520px) rotate(-12deg);
+        }
+        50% {
+          transform: translateY(0) scale(1.08, 0.86);
+        }
+        68% {
+          transform: translateY(-26px) rotate(3deg);
+        }
+        84% {
+          transform: translateY(0) scale(1.02, 0.97);
+        }
+        100% {
+          transform: none;
+        }
+      }
+
+      .coilw {
+        position: absolute;
+        transform-origin: calc(50% - var(--Wr)) 50%;
+      }
+      .coil {
+        width: 100%;
+        height: 100%;
+      }
+      .coil svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+      }
+      .coil .hub .mark {
+        fill: var(--acc);
+      }
+      .go .coilw {
+        animation: coilin 0.6s cubic-bezier(0.3, 1.5, 0.5, 1) 0.3s both;
+      }
+      @keyframes coilin {
+        from {
+          opacity: 0;
+          transform: scale(0.3) rotate(-200deg);
+        }
+      }
+      .go .coil {
+        animation: roll var(--ud) linear var(--us) both;
+      }
+      @keyframes roll {
+        0% {
+          transform: translateX(calc(-1 * var(--Wr))) rotate(calc(-1 * var(--rot)));
+          animation-timing-function: cubic-bezier(0.45, 0, 0.3, 1);
+        }
+        60% {
+          transform: translateX(calc(5 * var(--u))) rotate(calc(5 * var(--ur)));
+          animation-timing-function: ease-in-out;
+        }
+        72% {
+          transform: translateX(calc(-2.2 * var(--u))) rotate(calc(-2.2 * var(--ur)));
+          animation-timing-function: ease-in-out;
+        }
+        82% {
+          transform: translateX(calc(1.2 * var(--u))) rotate(calc(1.2 * var(--ur)));
+          animation-timing-function: ease-in-out;
+        }
+        90% {
+          transform: translateX(calc(-0.5 * var(--u))) rotate(calc(-0.5 * var(--ur)));
+          animation-timing-function: ease-in-out;
+        }
+        96% {
+          transform: translateX(calc(0.2 * var(--u))) rotate(calc(0.2 * var(--ur)));
+          animation-timing-function: ease-in-out;
+        }
+        100% {
+          transform: none;
+        }
+      }
+
+      /* zwrot z miejsca 1 nad taśmą, klamra pod nim opiera się nóżkami o taśmę */
+      .word {
+        position: absolute;
+        color: var(--ink);
+        line-height: 1;
+        white-space: nowrap;
+        transform-origin: 30% 60%;
+      }
+      .word {
+        color: var(--fg);
+      }
+      .brk {
+        position: absolute;
+        height: 34px;
+        border: 6px solid var(--fg);
+        border-bottom: 0;
+        border-radius: 4px 4px 0 0;
+        transform-origin: 0 50%;
+      }
+      .go .word {
+        animation: stamp 0.42s linear 3.45s both;
+      }
+      @keyframes stamp {
+        0% {
+          opacity: 0;
+          transform: scale(2.6) rotate(-9deg);
+        }
+        60% {
+          opacity: 1;
+          transform: scale(0.9) rotate(1.5deg);
+        }
+        100% {
+          opacity: 1;
+          transform: none;
+        }
+      }
+      .go .brk {
+        animation: draw 0.35s cubic-bezier(0.6, 0, 0.3, 1) 3.62s both;
+      }
+      @keyframes draw {
+        from {
+          transform: scaleX(0);
+        }
+      }
+
+      /* PORÓWNANIE pod taśmą */
+      .cmp {
+        position: absolute;
+        left: 72px;
+        right: 72px;
+        top: 760px;
+        bottom: 150px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+      }
+      .s {
+        white-space: nowrap;
+        line-height: 1.12;
+      }
+      .s1 {
+        color: var(--muted);
+      }
+      .s2 {
+        margin-top: 8px;
+      }
+      .go .s .w {
+        display: inline-block;
+        animation: in 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) var(--d) both;
+      }
+      .big {
+        margin-top: 6px;
+        display: flex;
+        align-items: flex-end;
+        color: var(--acc);
+        line-height: 0.84;
+        letter-spacing: -0.035em;
+        transform-origin: 12% 70%;
+      }
+      .go .big {
+        animation: bam 0.5s linear 4.7s both;
+      }
+      @keyframes bam {
+        0% {
+          opacity: 0;
+          transform: scale(2.6) rotate(-10deg);
+        }
+        55% {
+          opacity: 1;
+          transform: scale(0.9) rotate(3deg);
+        }
+        78% {
+          transform: scale(1.05) rotate(-1deg);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      .s3 {
+        margin-top: 56px;
+        font-size: 120px;
+        line-height: 1.18;
+      }
+      .s3 .ln3 {
+        display: block;
+      }
+      .tt {
+        color: var(--ink);
+        padding: 0 0.14em;
+        border-radius: 0.14em;
+        -webkit-box-decoration-break: clone;
+        box-decoration-break: clone;
+        background-color: var(--acc);
+        background-image: linear-gradient(
+          105deg,
+          transparent 35%,
+          rgba(255, 255, 255, 0.75) 50%,
+          transparent 65%
+        );
+        background-size: 300% 100%;
+        background-position: 100% 0;
+        background-repeat: no-repeat;
+        white-space: nowrap;
+      }
+      .go .tt {
+        animation:
+          mark 0.45s cubic-bezier(0.6, 0, 0.3, 1) var(--tm) both,
+          shine 0.6s ease-in-out calc(var(--tm) + 0.4s) both;
+      }
+      @keyframes mark {
+        0% {
+          opacity: 0;
+          color: var(--fg);
+          background-color: transparent;
+        }
+        25% {
+          opacity: 1;
+        }
+        60% {
+          color: var(--ink);
+          background-color: var(--acc);
+          box-shadow: 0 0 0 12px color-mix(in srgb, var(--acc) 40%, transparent);
+        }
+        100% {
+          box-shadow: none;
+        }
+      }
+      @keyframes shine {
+        from {
+          background-position: 100% 0;
+        }
+        to {
+          background-position: 0 0;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <div
+        class="card"
+        id="card"
+        title="Kliknij albo naciśnij R, żeby odtworzyć animację od początku"
+      >
+        <div class="cam" id="cam">
+          <i class="ln v" style="left: 48px"></i
+          ><i class="ln v" style="left: 1031px"></i>
+          <i class="ln h" style="top: 126px"></i
+          ><i class="ln h" style="top: 735px"></i
+          ><i class="ln h" style="top: 1806px"></i>
+
+          <div class="top in" style="--d: 0.05s">
+            <b class="h"><i data-mark></i>AI Wrapped</b><span id="year"></span>
+          </div>
+
+          <div class="tape" id="tape">
+            <div class="rev" id="rev">
+              <div class="band" id="band"></div>
+            </div>
+            <div class="capw" id="capw"><div class="cap"><i></i><i></i></div></div>
+            <div class="coilw" id="coilw"><div class="coil" id="coil"></div></div>
+            <div class="word h" id="word"></div>
+            <div class="brk" id="brk"></div>
+          </div>
+
+          <div class="cmp" id="cmp"></div>
+
+          <div class="foot in" style="--d: 6.3s">
+            <span id="user"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      (() => {
+        const $ = (id) => document.getElementById(id);
+        const q = new URLSearchParams(location.search),
+          card = $("card"),
+          cam = $("cam");
+        const D = window.DANE || {},
+          P = D.powiedzonka || {};
+        const esc = (s) =>
+          String(s == null ? "" : s).replace(
+            /[&<>"]/g,
+            (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
+          );
+
+        // Zestawy kolorów: 1-4 ciemne, 5-6 jaskrawe odwrócone. Domyślnie 2 (róż).
+        const NEON = {
+          1: "#D6FF2E",
+          2: "#FF4FA3",
+          3: "#FF6A2B",
+          4: "#3FE0FF",
+          5: "#FFD60A",
+          6: "#FF5FA8",
+        };
+        const p = NEON[+q.get("p")] ? +q.get("p") : 2,
+          neon = NEON[p];
+        const vars =
+          p >= 5
+            ? {
+                bg: neon,
+                fg: "#0A0A0A",
+                acc: "#0A0A0A",
+                ink: neon,
+                cap: "#fff",
+                muted: "rgba(0,0,0,.62)",
+                line: "rgba(0,0,0,.22)",
+              }
+            : { acc: neon };
+        for (const k in vars) card.style.setProperty("--" + k, vars[k]);
+
+        const K = q.has("k") ? +q.get("k") || 0 : 1;
+
+        // DANE
+        const rok = D.rok || "";
+        $("year").textContent = "#" + rok;
+        $("user").textContent = D.uzytkownik || "";
+        const med = Math.max(1, Math.round(+P.mediana_znakow || 0));
+        const zw = (P.zwroty || []).reduce(
+          (a, b) => (!a || (+b.liczba || 0) > (+a.liczba || 0) ? b : a),
+          null,
+        );
+        const slowo = zw ? String(zw.tekst || "") : "";
+
+        // „Pół SMS-a” tylko, gdy mediana jest blisko połowy 160 znaków (37,5-62,5% SMS-a)
+        const SMS = 160,
+          POL_SMS = [60, 100];
+        const pol = med >= POL_SMS[0] && med <= POL_SMS[1];
+
+        // GEOMETRIA TAŚMY (px karty)
+        const X0 = 80, // zero taśmy
+          BT = 435, // góra pasa
+          BH = 220, // wysokość pasa
+          R = 122, // promień zwoju
+          GAP = 56; // kawałek taśmy za kreską końca, zanim wejdzie w zwój
+        const XEND = 1064 - 2 * R - GAP + 6; // kreska końca (mediana)
+        const W = XEND - X0,
+          u = W / med,
+          Wr = W + GAP; // odwinięta część taśmy w spoczynku
+        const EXT = GAP + 8 * u + 2 * R; // pas dłuższy niż koniec: widać go przy przestrzeleniu, w spoczynku chowa się pod zwojem
+        const tape = $("tape");
+        tape.style.setProperty("--W", W + "px");
+        tape.style.setProperty("--Wr", Wr + "px");
+        tape.style.setProperty("--u", u + "px");
+        tape.style.setProperty("--rot", (Wr / R) * 57.2958 + "deg");
+        tape.style.setProperty("--ur", (u / R) * 57.2958 + "deg");
+        Object.assign($("rev").style, {
+          left: X0 + "px",
+          top: BT + "px",
+          height: BH + "px",
+          width: Wr + "px",
+        });
+        Object.assign($("band").style, { width: W + EXT + "px", height: BH + "px" });
+
+        // podziałka: działka główna z liczbą (najwyżej 7 przedziałów), połówka, działka drobna >= 8 px
+        const STEPS = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500];
+        const step = STEPS.find((s) => Math.floor(med / s) <= 7) || 500;
+        const minor =
+          [1, 2, 5, 10, 20, 25, 50, 100].find((m) => step % m === 0 && m * u >= 8) || step;
+        const half = step % 2 === 0 && (step / 2) % minor === 0 ? step / 2 : null;
+        const maxV = med + EXT / u;
+        let svg = "";
+        for (let v = 0; v <= maxV + 1e-6; v += minor) {
+          const x = (v * u).toFixed(2);
+          const major = Math.abs(v % step) < 1e-6,
+            mid = half && Math.abs(v % half) < 1e-6;
+          const h = major ? 64 : mid ? 42 : 26,
+            sw = major ? 5 : mid ? 4 : 3;
+          // podziałka przy obu brzegach pasa, jak na krawieckiej taśmie
+          svg += `<line class="tk" x1="${x}" y1="0" x2="${x}" y2="${h}" stroke-width="${sw}"/>`;
+          svg += `<line class="tk" x1="${x}" y1="${BH - h}" x2="${x}" y2="${BH}" stroke-width="${sw}"/>`;
+        }
+        // koniec: kreska przez cały pas, z przerwą na liczbę
+        svg += `<line class="tk" x1="${W}" y1="0" x2="${W}" y2="72" stroke-width="7"/>`;
+        svg += `<line class="tk" x1="${W}" y1="${BH - 72}" x2="${W}" y2="${BH}" stroke-width="7"/>`;
+        let lbl = "";
+        const marks = [];
+        // zero oznacza metalowa końcówka, liczby od pierwszej działki głównej
+        for (let v = step; v <= med; v += step) marks.push(v);
+        if (marks[marks.length - 1] !== med) {
+          if (marks.length && (med - marks[marks.length - 1]) * u < 90) marks.pop();
+          marks.push(med);
+        }
+        marks.forEach((v) => {
+          const x = v * u;
+          const pos = v === 0 ? `left:${x + 14}px` : `left:${x}px;transform:translateX(-50%)`;
+          lbl += `<span class="lbl h" style="top:${(BH - 60) / 2}px;${pos}">${v}</span>`;
+        });
+        $("band").innerHTML =
+          `<svg width="${W + EXT}" height="${BH}" viewBox="0 0 ${W + EXT} ${BH}">${svg}</svg>` + lbl;
+
+        // metalowa końcówka na zerze
+        Object.assign($("capw").style, {
+          left: X0 - 30 + "px",
+          top: BT - 10 + "px",
+          width: "30px",
+          height: BH + 20 + "px",
+        });
+
+        // zwój: spirala taśmy, w środku znak serii
+        const CY = BT + BH / 2;
+        Object.assign($("coilw").style, {
+          left: X0 + Wr - 6 + "px",
+          top: CY - R + "px",
+          width: 2 * R + "px",
+          height: 2 * R + "px",
+        });
+        const turns = 5,
+          r0 = 40,
+          r1 = R - 9;
+        let sp = "";
+        for (let i = 0; i <= 260; i++) {
+          const t = i / 260,
+            a = t * turns * 2 * Math.PI,
+            r = r0 + (r1 - r0) * t;
+          sp += (i ? "L" : "M") + (R + r * Math.cos(a)).toFixed(1) + " " + (R + r * Math.sin(a)).toFixed(1);
+        }
+        $("coil").innerHTML =
+          `<svg viewBox="0 0 ${2 * R} ${2 * R}">` +
+          `<circle cx="${R}" cy="${R}" r="${R}" fill="var(--acc)"/>` +
+          `<path d="${sp}" fill="none" stroke="var(--ink)" stroke-width="5" stroke-opacity=".42"/>` +
+          `<circle cx="${R}" cy="${R}" r="${R - 3}" fill="none" stroke="var(--ink)" stroke-width="5" stroke-opacity=".5"/>` +
+          `<g class="hub"><circle cx="${R}" cy="${R}" r="36" fill="var(--ink)"/>` +
+          `<svg x="${R - 20}" y="${R - 20}" width="40" height="40" style="width:40px;height:40px" viewBox="0 -0.5 9 9" shape-rendering="crispEdges" class="mark"><rect x="4" y="0" width="1" height="2"/><rect x="0" y="4" width="1" height="2"/><rect x="8" y="4" width="1" height="2"/><path fill-rule="evenodd" d="M1 2h7v6H1zM2 3h2v2H2zM5 3h2v2H5zM3 6h3v1H3z"/></svg></g>` +
+          `</svg>`;
+
+        // zwrot z miejsca 1 leży nad taśmą, od zera; klamra pod nim opiera się nóżkami o taśmę (skala umowna)
+        const word = $("word"),
+          brk = $("brk");
+        if (!slowo) word.style.display = brk.style.display = "none";
+        else word.textContent = slowo;
+
+        // PORÓWNANIE: zatwierdzony tekst, liczba z danych
+        const NB = "\u00a0";
+        let wi = 0;
+        const words = (s, d0) =>
+          s
+            .split(" ")
+            .map(
+              (w) =>
+                '<span class="w" style="--d:calc(' + d0 + "s + " + (wi++ * 0.06).toFixed(2) + 's)">' +
+                esc(w).replace(/\u00a0/g, "&nbsp;") +
+                "</span>",
+            )
+            .join(" ");
+        const S1 = "SMS ma 160" + NB + "znaków.";
+        const S2 = "Twoje przeciętne polecenie:";
+        let html =
+          '<div class="s s1 h" id="s1">' + words(S1, 4.0) + "</div>" +
+          '<div class="s s2 h" id="s2">' + (wi = 0, words(S2, 4.35)) + "</div>" +
+          '<div class="big h" id="big"><b id="nMed" data-count="' + med + '" data-start="4700" data-dur="1100" data-over="1.3">' +
+          med + "</b><span>.</span></div>";
+        if (pol)
+          html +=
+            '<div class="s3 h" id="s3">' +
+            '<span class="ln3"><span class="tt" style="--tm:var(--g3)">Pół <span>SMS-a</span></span></span>' +
+            '<span class="ln3"><span class="tt" style="--tm:calc(var(--g3) + 0.2s)">i' + NB + "agent już" + NB + "wie</span></span>" +
+            "</div>";
+        $("cmp").innerHTML = html;
+
+        // UKŁAD: rozmiary dopasowane do miejsca
+        function layout() {
+          // zwrot nad taśmą: duży, mieści się nad długością taśmy (od 60 do 140 px)
+          if (slowo) {
+            let fw = 140;
+            word.style.fontSize = fw + "px";
+            while (word.scrollWidth > W && fw > 60) word.style.fontSize = (fw -= 4) + "px";
+            const ww = word.scrollWidth;
+            word.style.left = X0 + "px";
+            word.style.top = BT - 64 - Math.round(fw * 1.22) + "px";
+            Object.assign(brk.style, { left: X0 + "px", top: BT - 42 + "px", width: ww + "px" });
+          }
+          // dwa zdania w jednej linii, ta sama wielkość
+          const s1 = $("s1"),
+            s2 = $("s2"),
+            box = $("cmp").clientWidth;
+          let fs = 70;
+          const set = (f) => {
+            s1.style.fontSize = s2.style.fontSize = f + "px";
+          };
+          set(fs);
+          while ((s1.scrollWidth > box || s2.scrollWidth > box) && fs > 44) set(--fs);
+          // wielka liczba: mieści się w szerokości
+          const big = $("big");
+          let fb = pol ? 500 : 640;
+          big.style.fontSize = fb + "px";
+          while (big.scrollWidth > box && fb > 160) big.style.fontSize = (fb -= 10) + "px";
+          const s3 = $("s3");
+          if (s3) {
+            let f3 = 120;
+            s3.style.fontSize = f3 + "px";
+            while (s3.scrollWidth > box && f3 > 60) s3.style.fontSize = --f3 + "px";
+          }
+        }
+        layout();
+        if (document.fonts) document.fonts.ready.then(layout);
+
+        /* KAMERA. shot(x, y, zoom, obrót) ustawia kamerę tak, żeby punkt (x, y) karty był na środku kadru. */
+        if (K !== 1) return;
+        const shot = (x, y, z, r = 0) =>
+          `translate(540px,960px) rotate(${r}deg) scale(${z}) translate(${-x}px,${-y}px)`;
+        const FULL = shot(540, 960, 1, 0);
+        const cx = (x, z) => Math.max(540 / z, Math.min(1080 - 540 / z, x));
+        const cy = (y, z) => Math.max(960 / z, Math.min(1920 - 960 / z, y));
+        const EO = "cubic-bezier(.2,.8,.2,1)",
+          IO = "cubic-bezier(.6,0,.4,1)",
+          BACK = "cubic-bezier(.3,1.4,.5,1)",
+          LIN = "linear";
+        let running = [];
+        function path() {
+          const cmp = $("cmp"),
+            tc = cmp.offsetTop + cmp.offsetHeight / 2;
+          const s3 = $("s3");
+          const zt = 1.06;
+          const s3c = s3 ? cmp.offsetTop + s3.offsetTop + s3.offsetHeight / 2 : tc;
+          const ze = 1.75;
+          // środek zwrotu nad taśmą razem z początkiem taśmy (ujęcie na pieczątkę)
+          const wx = word.offsetLeft + word.offsetWidth / 2,
+            wy = (word.offsetTop + BT + BH / 2) / 2;
+          return [
+            [0, shot(cx(X0 + 150, 1.95), cy(CY, 1.95), 1.95, -3), EO],
+            [0.8, shot(cx(X0 + 190, 1.88), cy(CY, 1.88), 1.88, -2), IO],
+            [2.4, shot(cx(XEND - 40, ze), cy(CY, ze), ze, 0), LIN],
+            [3.08, shot(cx(XEND - 20, ze), cy(CY, ze), ze, 0.6), IO],
+            [3.42, shot(cx(wx, 1.6), cy(wy, 1.6), 1.6, -1.2), LIN],
+            [3.95, shot(cx(wx + 10, 1.56), cy(wy, 1.56), 1.56, -0.8), IO],
+            [4.5, shot(540, cy(tc, zt), zt, 0), LIN],
+            [5.75, shot(540, cy(tc, zt + 0.02), zt + 0.02, -0.5), EO],
+            [6.2, shot(540, cy(s3c, 1.1), 1.1, 0.8), BACK],
+            [6.9, FULL, LIN],
+          ];
+        }
+        card.addEventListener("play", () => {
+          running.forEach((r) => r.cancel());
+          running = [];
+          const pth = path();
+          const total = pth[pth.length - 1][0];
+          running.push(
+            cam.animate(
+              pth.map(([t, tr, e]) => ({ transform: tr, offset: t / total, easing: e })),
+              { duration: total * 1000, fill: "both" },
+            ),
+          );
+        });
+      })();
+    </script>
+    <script src="base.js"></script>
+  </body>
+</html>

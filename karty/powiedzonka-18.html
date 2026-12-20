@@ -1,0 +1,834 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AI Wrapped: powiedzonka, rachunek sumienia</title>
+    <script>
+      (function () {
+        var d = new URLSearchParams(location.search).get("d");
+        document.write(
+          '<script src="' + (d ? "dane-" + d : "dane") + '.js"><\/script>',
+        );
+      })();
+    </script>
+    <link rel="stylesheet" href="fonts.css" />
+    <link rel="stylesheet" href="base.css" />
+    <style>
+      /* KARTA POWIEDZONKA, UKŁAD 18 „RACHUNEK SUMIENIA”. Wzór „limonka z pazurem” (D-2026-12-19-02), dane z window.DANE.powiedzonka.
+   Adres:
+     ?p=1..6  zestaw kolorów (domyślnie 6, róż jaskrawy; 5-6 jaskrawe odwrócone),
+     ?k=0..1  kamera (domyślnie 1; 0 = bez kamery),
+     ?d=nazwa plik danych dane-<nazwa>.js (np. ?d=maly),
+     ?static  gotowy kadr bez animacji.
+   Na karcie tylko zatwierdzone teksty układu 18 i liczby z danych. Konto jak w księdze: „WINIEN” po lewej, „MA” po prawej.
+     Osoba z obelgami: WINIEN = obelgi (najwyżej trzy), MA = „przepraszam” i „dziękuję” (podziękowania),
+       pod kreską: „<O / przepraszam> obelg na jedno przepraszam”.
+     Grzeczna osoba (bez obelg): WINIEN = „nie wiem” i „no ale” (to, co z nich ma w danych), MA jak wyżej,
+       pod kreską: „Saldo dodatnie. Agent ma u Ciebie dług” (tylko gdy MA > WINIEN).
+
+   ANIMACJA WEJŚCIA (ok. 6,5 s ruchu przy czterech wierszach, potem kadr stoi; czasy liczy skrypt, zależą od liczby wierszy):
+     0,05-0,65 s „WINIEN” i „MA” wbijają się jak pieczątki;
+     0,55-1,15 s pozioma belka konta strzela od lewej, pionowa spada z góry i odbija;
+     0,85 s      pióro wlatuje zza karty;
+     1,2-4,3 s   pióro dopisuje wiersze po kolei: słowo, potem liczba (liczba podskakuje po zapisaniu);
+     4,3-4,7 s   pióro ciągnie kreskę przez całą szerokość;
+     4,8 s       wynik spod kreski wbija się z hukiem i trzęsie kartą, słowa zapalają się po kolei;
+     5,5-6,1 s   pióro podkreśla wynik dwiema kreskami, potem odkłada się na stronę i staje (ok. 6,5 s).
+   KAMERA k=1: start z bliska na nagłówkach konta, jazda za piórem po wierszach (lewa i prawa kolumna),
+     zjazd pod kreskę, szarpnięcie przy uderzeniu wyniku, trzymanie przy podkreśleniu, odjazd z odbiciem do pełnego kadru. */
+      .card {
+        --bg: #0a0a0a;
+        --fg: #fff;
+        --acc: #ff5fa8;
+        --ink: #0a0a0a;
+        --muted: rgba(255, 255, 255, 0.56);
+        --line: rgba(255, 255, 255, 0.15);
+        --rule: rgba(255, 255, 255, 0.22);
+        --hit: 4.8s;
+        --obl: 5s;
+        color: var(--fg);
+      }
+      .cam {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1080px;
+        height: 1920px;
+        transform-origin: 0 0;
+        will-change: transform;
+      }
+      .foot span:last-child {
+        color: var(--fg);
+        font-weight: 600;
+      }
+
+      /* Trzęsienie całej karty: raz, gdy wynik spod kreski się wbija */
+      .card.go {
+        animation: shake 0.32s linear calc(var(--hit) + 0.06s);
+      }
+      @keyframes shake {
+        0%,
+        100% {
+          translate: 0 0;
+          rotate: 0deg;
+        }
+        15% {
+          translate: -12px 7px;
+          rotate: -0.7deg;
+        }
+        35% {
+          translate: 10px -6px;
+          rotate: 0.6deg;
+        }
+        55% {
+          translate: -7px 4px;
+          rotate: -0.3deg;
+        }
+        75% {
+          translate: 4px -2px;
+        }
+      }
+
+      /* KONTO: nagłówki, belki litery T, dwie kolumny wierszy */
+      .hd {
+        position: absolute;
+        top: 196px;
+        font-size: 92px;
+        line-height: 1;
+        letter-spacing: 0.02em;
+        color: var(--acc);
+        white-space: nowrap;
+        transform-origin: 0 60%;
+      }
+      .hl {
+        left: 72px;
+      }
+      .hr {
+        left: 582px;
+      }
+      .go .hd {
+        animation: stamp 0.42s linear var(--d) both;
+      }
+      @keyframes stamp {
+        0% {
+          opacity: 0;
+          transform: scale(2.4) rotate(-8deg);
+        }
+        60% {
+          opacity: 1;
+          transform: scale(0.92) rotate(1deg);
+        }
+        100% {
+          opacity: 1;
+          transform: none;
+        }
+      }
+      .tb {
+        position: absolute;
+        left: 72px;
+        top: 322px;
+        width: 936px;
+        height: 14px;
+        border-radius: 7px;
+        background: var(--acc);
+        transform-origin: 0 50%;
+      }
+      .go .tb {
+        animation: shoot 0.38s cubic-bezier(0.7, 0, 0.2, 1) 0.55s both;
+      }
+      @keyframes shoot {
+        from {
+          transform: scaleX(0);
+        }
+      }
+      .tv {
+        position: absolute;
+        left: 533px;
+        top: 322px;
+        width: 14px;
+        height: 640px;
+        border-radius: 7px;
+        background: var(--acc);
+        transform-origin: 50% 0;
+      }
+      .go .tv {
+        animation: dropv 0.5s linear 0.75s both;
+      }
+      @keyframes dropv {
+        0% {
+          transform: scaleY(0);
+        }
+        55% {
+          transform: scaleY(1.04);
+        }
+        75% {
+          transform: scaleY(0.98);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      .col {
+        position: absolute;
+        top: 386px;
+        width: 426px;
+      }
+      .cl {
+        left: 72px;
+      }
+      .cr {
+        left: 582px;
+      }
+      .ent {
+        padding-bottom: 26px;
+        border-bottom: 3px solid var(--rule);
+      }
+      .ent + .ent {
+        margin-top: 52px;
+      }
+      .wd {
+        font-size: 62px;
+        line-height: 1.15;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .nm {
+        font-size: 176px;
+        line-height: 0.9;
+        letter-spacing: -0.03em;
+        white-space: nowrap;
+        margin-top: 4px;
+      }
+      .w,
+      .n {
+        display: inline-block;
+      }
+      .n {
+        transform-origin: 0 80%;
+      }
+
+      /* POD KRESKĄ: kreska przez całą szerokość, wynik, dwie kreski podkreślenia */
+      .kr {
+        position: absolute;
+        left: 72px;
+        width: 936px;
+        height: 8px;
+        border-radius: 4px;
+        background: var(--fg);
+        transform-origin: 0 50%;
+      }
+      .sum {
+        position: absolute;
+        left: 72px;
+        width: 936px;
+      }
+      .s1 {
+        display: flex;
+        align-items: baseline;
+        gap: 30px;
+        white-space: nowrap;
+      }
+      .big {
+        display: inline-block;
+        font-size: 380px;
+        line-height: 0.8;
+        letter-spacing: -0.03em;
+        color: var(--acc);
+        transform-origin: 30% 70%;
+      }
+      .s1w {
+        display: inline-block;
+        font-size: 150px;
+        line-height: 1;
+        letter-spacing: -0.02em;
+      }
+      .s1t {
+        display: inline-block;
+        font-size: 140px;
+        line-height: 1;
+        letter-spacing: -0.02em;
+        transform-origin: 20% 70%;
+      }
+      .s2 {
+        margin-top: 22px;
+        font-size: 88px;
+        line-height: 1.08;
+        white-space: nowrap;
+      }
+      .s2.wrap {
+        white-space: normal;
+      }
+      .go .big,
+      .go .s1t {
+        animation: bam 0.5s linear var(--hit) both;
+      }
+      @keyframes bam {
+        0% {
+          opacity: 0;
+          transform: scale(2.6) rotate(-10deg);
+        }
+        55% {
+          opacity: 1;
+          transform: scale(0.9) rotate(3deg);
+        }
+        78% {
+          transform: scale(1.06) rotate(-1deg);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      .go .s1w {
+        animation: skid 0.55s linear var(--obl) both;
+      }
+      @keyframes skid {
+        0% {
+          opacity: 0;
+          transform: translateX(640px) skewX(24deg);
+        }
+        30% {
+          opacity: 1;
+        }
+        62% {
+          transform: translateX(-22px) skewX(-10deg);
+        }
+        82% {
+          transform: translateX(8px) skewX(4deg);
+        }
+        100% {
+          opacity: 1;
+          transform: none;
+        }
+      }
+      .s2 .wq {
+        display: inline;
+      }
+      .go .s2 .wq {
+        animation: word 0.34s ease-out calc(var(--s2t) + var(--i) * 0.09s) both;
+      }
+      @keyframes word {
+        0% {
+          opacity: 0;
+          text-shadow: 0 0 22px var(--acc);
+        }
+        50% {
+          opacity: 1;
+        }
+        100% {
+          text-shadow: none;
+        }
+      }
+      .ul {
+        position: absolute;
+        left: 0;
+        height: 10px;
+        border-radius: 5px;
+        background: var(--acc);
+        transform-origin: 0 50%;
+      }
+
+      /* PIÓRO: płaskie, czubek stalówki w punkcie (28, 330) rysunku */
+      .pen {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 56px;
+        height: 330px;
+        transform-origin: 28px 330px;
+        z-index: 3;
+        pointer-events: none;
+      }
+      .pen svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+      }
+      .pen .pb {
+        fill: var(--acc);
+      }
+      .pen .pd {
+        fill: var(--bg);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <div
+        class="card"
+        id="card"
+        title="Kliknij albo naciśnij R, żeby odtworzyć animację od początku"
+      >
+        <div class="cam" id="cam">
+          <i class="ln v" style="left: 48px"></i
+          ><i class="ln v" style="left: 1031px"></i>
+          <i class="ln h" style="top: 126px"></i
+          ><i class="ln h" style="top: 1806px"></i>
+
+          <div class="top in" style="--d: 0.05s">
+            <b class="h"><i data-mark></i>AI Wrapped</b><span id="year"></span>
+          </div>
+
+          <div class="hd hl h" style="--d: 0.05s">WINIEN</div>
+          <div class="hd hr h" style="--d: 0.22s">MA</div>
+          <i class="tb" id="tb"></i>
+          <i class="tv" id="tv"></i>
+          <div class="col cl" id="colW"></div>
+          <div class="col cr" id="colM"></div>
+
+          <i class="kr" id="kr"></i>
+          <div class="sum" id="sum"></div>
+
+          <div class="pen" id="pen">
+            <svg viewBox="0 0 56 330">
+              <rect class="pb" x="6" y="0" width="44" height="214" rx="22" />
+              <rect class="pd" x="38" y="22" width="6" height="120" rx="3" />
+              <rect class="pd" x="6" y="196" width="44" height="10" />
+              <path class="pb" d="M8 214 H48 L44 262 H12 Z" />
+              <path class="pb" d="M10 266 H46 L28 330 Z" />
+              <rect class="pd" x="26.5" y="284" width="3" height="40" />
+              <circle class="pd" cx="28" cy="284" r="4.5" />
+            </svg>
+          </div>
+
+          <div class="foot in" style="--d: 0.6s">
+            <span id="user"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      (() => {
+        const $ = (id) => document.getElementById(id);
+        const q = new URLSearchParams(location.search),
+          card = $("card"),
+          cam = $("cam");
+        const D = window.DANE || {},
+          PW = D.powiedzonka || {};
+        const esc = (s) =>
+          String(s == null ? "" : s).replace(
+            /[&<>"]/g,
+            (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
+          );
+
+        // Zestawy kolorów: 1-4 ciemne (czarne tło i neon), 5-6 jaskrawe (neonowe tło, czarny druk). Domyślnie 6.
+        const NEON = {
+          1: "#D6FF2E",
+          2: "#FF4FA3",
+          3: "#FF6A2B",
+          4: "#3FE0FF",
+          5: "#FFD60A",
+          6: "#FF5FA8",
+        };
+        const p = NEON[+q.get("p")] ? +q.get("p") : 6,
+          neon = NEON[p];
+        const vars =
+          p >= 5
+            ? {
+                bg: neon,
+                fg: "#0A0A0A",
+                acc: "#0A0A0A",
+                ink: neon,
+                muted: "rgba(0,0,0,.75)",
+                line: "rgba(0,0,0,.22)",
+                rule: "rgba(0,0,0,.3)",
+              }
+            : { acc: neon };
+        for (const k in vars) card.style.setProperty("--" + k, vars[k]);
+        const K = q.has("k") ? +q.get("k") || 0 : 1;
+
+        // Liczby: od 10 000 w górę z twardą spacją co trzy cyfry, czterocyfrowe bez spacji
+        const fmtN = (n) => {
+          const s = String(Math.round(+n || 0));
+          return s.length > 4 ? s.replace(/\B(?=(\d{3})+$)/g, "\u00a0") : s;
+        };
+        const plural = (n, one, few, many) =>
+          n === 1
+            ? one
+            : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)
+              ? few
+              : many;
+        const keep = (s) => esc(s).replace(/ +/g, "\u00a0");
+        const NB = "\u00a0";
+        // łamanie: krótkie przyimki i spójniki łączą się z następnym słowem, ostatnie dwa słowa razem
+        const glue = (s) => {
+          s = String(s);
+          for (let k = 0; k < 2; k++)
+            s = s.replace(
+              /(^|[ \u00a0])(w|z|i|a|o|u|na|ze|do|od|po|za|we|że) +/gi,
+              "$1$2" + NB,
+            );
+          return s.replace(/ +(?=\S+$)/, NB);
+        };
+        let wi = 0;
+        const words = (s) =>
+          glue(s)
+            .split(/([ \u00a0]+)/)
+            .map((x) =>
+              !x || /^[ \u00a0]+$/.test(x)
+                ? x
+                : '<span class="wq" style="--i:' + wi++ + '">' + esc(x) + "</span>",
+            )
+            .join("");
+
+        const rok = D.rok || "";
+        $("year").textContent = "#" + rok;
+        $("user").textContent = D.uzytkownik || "";
+
+        // DANE KONTA
+        const num = (v) => Math.max(0, Math.round(+v || 0));
+        const obelgi = (PW.obelgi || [])
+          .filter((z) => z && z.tekst && +z.liczba > 0)
+          .slice()
+          .sort((a, b) => (+b.liczba || 0) - (+a.liczba || 0))
+          .slice(0, 3);
+        const O = num(PW.O) || obelgi.reduce((a, z) => a + num(z.liczba), 0);
+        const rude = obelgi.length > 0 && O > 0;
+        const PRZ = num(PW.przepraszam),
+          DZI = num(PW.podziekowania);
+        let winien;
+        if (rude) winien = obelgi.map((z) => ({ t: z.tekst, n: num(z.liczba) }));
+        else {
+          // grzeczna osoba: „nie wiem” i „no ale”, to, co z nich ma w danych
+          const pool = [...(PW.zwroty || []), ...(PW.poczatki || [])];
+          winien = ["nie wiem", "no ale"]
+            .map((t) => pool.find((z) => z && String(z.tekst).trim().toLowerCase() === t))
+            .filter((z) => z && +z.liczba > 0)
+            .map((z) => ({ t: z.tekst, n: num(z.liczba) }));
+        }
+        const ma = [
+          { t: "przepraszam", n: PRZ },
+          { t: "dziękuję", n: DZI },
+        ];
+
+        const entHTML = (e) =>
+          '<div class="ent"><p class="wd"><span class="w">' +
+          keep(e.t) +
+          '</span></p><p class="nm h"><span class="n">' +
+          fmtN(e.n) +
+          "</span></p></div>";
+        $("colW").innerHTML = winien.map(entHTML).join("");
+        $("colM").innerHTML = ma.map(entHTML).join("");
+
+        // POD KRESKĄ
+        let sumHTML = "";
+        if (rude && PRZ > 0) {
+          const r = O / PRZ;
+          const rn = r >= 1 ? Math.round(r) : null;
+          const big = rn !== null ? String(rn) : r.toFixed(1).replace(".", ",");
+          const form = rn !== null ? plural(rn, "obelga", "obelgi", "obelg") : "obelgi";
+          sumHTML =
+            '<div class="s1"><b class="h big" id="big">' +
+            esc(big) +
+            '</b><span class="h s1w" id="s1w">' +
+            esc(form) +
+            '</span></div><div class="s2 h" id="s2">' +
+            words("na jedno przepraszam") +
+            "</div>";
+        } else if (!rude) {
+          const wn = winien.reduce((a, e) => a + e.n, 0);
+          if (PRZ + DZI > wn)
+            sumHTML =
+              '<div class="s1"><span class="h s1t" id="s1t">' +
+              keep("Saldo dodatnie.") +
+              '</span></div><div class="s2 h" id="s2">' +
+              words("Agent ma u Ciebie dług") +
+              "</div>";
+        }
+        if (sumHTML) sumHTML += '<i class="ul" id="u1"></i><i class="ul" id="u2"></i>';
+        $("sum").innerHTML = sumHTML;
+
+        const sum = $("sum"),
+          kr = $("kr"),
+          tv = $("tv"),
+          pen = $("pen");
+        // położenie elementu w układzie karty (bez transformacji animacji)
+        const box = (el) => {
+          let x = 0,
+            y = 0,
+            e = el;
+          while (e && e !== cam) {
+            x += e.offsetLeft;
+            y += e.offsetTop;
+            e = e.offsetParent;
+          }
+          return { x, y, w: el.offsetWidth, h: el.offsetHeight };
+        };
+        const penT = (x, y, r) =>
+          `translate(${(x - 28).toFixed(1)}px,${(y - 330).toFixed(1)}px) rotate(${r}deg)`;
+        let REST = { x: 690, y: 1720, r: 84 };
+
+        // UKŁAD: liczby mieszczą się w kolumnach, wynik w szerokości karty; nic poniżej 40 px
+        function layout() {
+          const COLW = 426;
+          // słowa w kolumnach
+          const wds = [...document.querySelectorAll(".wd")];
+          let fw = 62;
+          wds.forEach((e) => (e.style.fontSize = fw + "px"));
+          while (wds.some((e) => e.firstChild.offsetWidth > COLW) && fw > 40) {
+            fw--;
+            wds.forEach((e) => (e.style.fontSize = fw + "px"));
+          }
+          // liczby w kolumnach: jedna wielkość dla wszystkich
+          const nms = [...document.querySelectorAll(".nm")];
+          let fn = 176;
+          nms.forEach((e) => (e.style.fontSize = fn + "px"));
+          while (nms.some((e) => e.firstChild.offsetWidth > COLW) && fn > 80) {
+            fn -= 2;
+            nms.forEach((e) => (e.style.fontSize = fn + "px"));
+          }
+          // pionowa belka do dołu dłuższej kolumny, pod nią kreska i wynik
+          const colBottom = Math.max(
+            ...["colW", "colM"].map((id) => {
+              const b = box($(id));
+              return b.y + b.h;
+            }),
+          );
+          tv.style.height = colBottom + 48 - 322 + "px";
+          const krTop = colBottom + 104;
+          kr.style.top = krTop + "px";
+          sum.style.top = krTop + 8 + 64 + "px";
+          if (!sumHTML) {
+            kr.style.display = "none";
+            REST = { x: 690, y: colBottom + 260, r: 84 };
+            pen.style.transform = penT(REST.x, REST.y, REST.r);
+            return;
+          }
+          // wynik: pierwszy wiersz i drugi wiersz w szerokości karty
+          const s1 = sum.querySelector(".s1"),
+            s2 = $("s2"),
+            bigEl = $("big"),
+            s1w = $("s1w"),
+            s1t = $("s1t");
+          if (bigEl) {
+            let fb = 380;
+            const setB = (v) => {
+              bigEl.style.fontSize = v + "px";
+              s1w.style.fontSize = Math.round(v * 0.4) + "px";
+            };
+            setB(fb);
+            while (s1.scrollWidth > 936 && fb > 120) setB((fb -= 4));
+          }
+          if (s1t) {
+            let ft = 140;
+            s1t.style.fontSize = ft + "px";
+            while (s1.scrollWidth > 936 && ft > 60) s1t.style.fontSize = (ft -= 2) + "px";
+          }
+          let f2 = 88;
+          s2.classList.remove("wrap");
+          s2.style.fontSize = f2 + "px";
+          while (s2.scrollWidth > 936 && f2 > 64) s2.style.fontSize = --f2 + "px";
+          if (s2.scrollWidth > 936) s2.classList.add("wrap");
+          // dwie kreski pod wynikiem, na szerokość szerszego wiersza
+          const wS1 = [...s1.children].reduce((a, c) => a + c.offsetWidth, 0) + (bigEl ? 30 : 0);
+          const r2 = document.createRange();
+          r2.selectNodeContents(s2);
+          const wS2 = Math.min(936, r2.getBoundingClientRect().width / (card.getBoundingClientRect().width / 1080));
+          const uw = Math.min(936, Math.max(wS1, wS2));
+          const sb = s2.offsetTop + s2.offsetHeight;
+          const u1 = $("u1"),
+            u2 = $("u2");
+          u1.style.top = sb + 28 + "px";
+          u2.style.top = sb + 52 + "px";
+          u1.style.width = u2.style.width = uw + "px";
+          // wynik z podkreśleniem i odłożonym piórem stoi na środku miejsca między kreską a dolną linią siatki
+          const area = 1806 - (krTop + 8),
+            group = sb + 140 + 30;
+          sum.style.top = krTop + 8 + Math.max(64, Math.round((area - group) / 2)) + "px";
+          const sumB = box(sum);
+          // pióro po wszystkim leży pod podkreśleniem, przy prawym brzegu
+          REST = { x: 1008 - 336, y: sumB.y + sb + 140, r: 84 };
+          pen.style.transform = penT(REST.x, REST.y, REST.r);
+        }
+        layout();
+        if (document.fonts) document.fonts.ready.then(layout);
+        window.__layout = layout;
+
+        const shot = (x, y, z, r = 0) =>
+          `translate(540px,960px) rotate(${r}deg) scale(${z}) translate(${-x}px,${-y}px)`;
+        const FULL = shot(540, 960, 1, 0);
+        const cy = (y, z) => Math.max(960 / z, Math.min(1920 - 960 / z, y));
+        const cx = (x, z) => Math.max(540 / z, Math.min(1080 - 540 / z, x));
+        const EO = "cubic-bezier(.2,.8,.2,1)",
+          IO = "cubic-bezier(.6,0,.4,1)",
+          BACK = "cubic-bezier(.3,1.4,.5,1)",
+          LIN = "linear";
+        let running = [];
+        const sc = () => card.getBoundingClientRect().width / 1080;
+
+        card.addEventListener("play", () => {
+          running.forEach((r) => r.cancel());
+          running = [];
+          const A = (el, fr, o) => running.push(el.animate(fr, Object.assign({ fill: "both" }, o)));
+
+          // Oś czasu (s). Pióro: lista punktów [t, x, y, obrót, sposób dojścia do następnego]
+          const PEN = [];
+          const add = (t, x, y, r, e = LIN) => {
+            if (PEN.length && t <= PEN[PEN.length - 1][0]) t = PEN[PEN.length - 1][0] + 0.001;
+            PEN.push([t, x, y, r, e]);
+          };
+          const R = 28; // pióro przy pisaniu
+          add(0, 1260, 1560, 64, LIN);
+          add(0.85, 1260, 1560, 64, EO);
+          let t = 1.2;
+          const TRAV = 0.13,
+            HOP = 0.08;
+          const camPts = [];
+          let prev = null;
+          // jedno pociągnięcie pióra po elemencie el (słowo albo liczba) w czasie d od chwili t
+          const stroke = (el, t0, d, lineFrac) => {
+            const b = box(el);
+            const y = b.y + b.h * lineFrac,
+              x0 = b.x - 2,
+              x1 = b.x + b.w + 2;
+            if (prev) add(t0 - TRAV * 0.55, (prev.x + x0) / 2, Math.min(prev.y, y) - 46, R + 6, IO);
+            add(t0, x0, y, R, LIN);
+            for (let k = 1; k < 4; k++)
+              add(t0 + (d * k) / 4, x0 + ((x1 - x0) * k) / 4, y + (k % 2 ? -9 : 7), R + (k % 2 ? 3 : -2), LIN);
+            add(t0 + d, x1, y, R, EO);
+            prev = { x: x1, y };
+            A(
+              el,
+              [
+                { clipPath: "inset(-30% 100% -30% -6%)" },
+                { clipPath: "inset(-30% -6% -30% -6%)" },
+              ],
+              { duration: d * 1000, delay: t0 * 1000, easing: "linear" },
+            );
+          };
+          const ents = [...document.querySelectorAll("#colW .ent"), ...document.querySelectorAll("#colM .ent")];
+          ents.forEach((en) => {
+            const w = en.querySelector(".w"),
+              n = en.querySelector(".n");
+            const dw = Math.max(0.22, Math.min(0.42, w.offsetWidth / 1000));
+            const dn = Math.max(0.18, Math.min(0.32, n.offsetWidth / 1300));
+            const b = box(en);
+            camPts.push([t, b.x + b.w / 2, b.y + b.h / 2]);
+            stroke(w, t, dw, 0.74);
+            t += dw + HOP;
+            stroke(n, t, dn, 0.62);
+            // liczba podskakuje po zapisaniu
+            A(
+              n,
+              [
+                { transform: "none" },
+                { transform: "scale(1.14) rotate(-2deg)", offset: 0.35 },
+                { transform: "scale(.96) rotate(1deg)", offset: 0.7 },
+                { transform: "none" },
+              ],
+              { duration: 300, delay: (t + dn) * 1000, easing: "ease-out", fill: "none" },
+            );
+            t += dn + TRAV;
+          });
+
+          // kreska przez całą szerokość
+          const kb = box(kr),
+            KD = 0.34;
+          t += 0.06;
+          add(t - TRAV * 0.55, (prev ? prev.x : 540) / 2 + 40, kb.y - 70, R + 6, IO);
+          add(t, kb.x, kb.y + 4, R + 4, LIN);
+          add(t + KD, kb.x + kb.w, kb.y + 4, R + 8, EO);
+          prev = { x: kb.x + kb.w, y: kb.y };
+          if (sumHTML)
+            A(kr, [{ transform: "scaleX(0)" }, { transform: "none" }], {
+              duration: KD * 1000,
+              delay: t * 1000,
+              easing: "cubic-bezier(.5,0,.8,1)",
+            });
+          t += KD;
+
+          // wynik spod kreski: uderzenie, słowa po kolei
+          const HIT = t + 0.1;
+          card.style.setProperty("--hit", HIT + "s");
+          card.style.setProperty("--obl", HIT + 0.2 + "s");
+          card.style.setProperty("--s2t", HIT + 0.42 + "s");
+          const s2 = $("s2");
+          const nW = s2 ? s2.querySelectorAll(".wq").length : 0;
+          let tEnd;
+          if (sumHTML) {
+            // pióro odjeżdża w bok, gdy wynik się wbija, i wraca dołem pod wynikiem (nie zasłania słów)
+            add(HIT, 1010, kb.y + 120, 52, IO);
+            let tu = HIT + 0.42 + nW * 0.09 + 0.32;
+            const u1 = $("u1"),
+              u2 = $("u2");
+            const ub1 = box(u1),
+              ub2 = box(u2);
+            const UD1 = 0.28,
+              UD2 = 0.24;
+            add(HIT + 0.3, 1030, ub2.y + 150, 40, IO);
+            add(tu - 0.2, ub1.x + 40, ub2.y + 120, R + 6, IO);
+            add(tu, ub1.x, ub1.y + 5, R, LIN);
+            add(tu + UD1, ub1.x + ub1.w, ub1.y + 5, R + 6, IO);
+            A(u1, [{ transform: "scaleX(0)" }, { transform: "none" }], {
+              duration: UD1 * 1000,
+              delay: tu * 1000,
+              easing: "linear",
+            });
+            const tu2 = tu + UD1 + 0.12;
+            add(tu2, ub2.x, ub2.y + 5, R, LIN);
+            add(tu2 + UD2, ub2.x + ub2.w, ub2.y + 5, R + 8, EO);
+            A(u2, [{ transform: "scaleX(0)" }, { transform: "none" }], {
+              duration: UD2 * 1000,
+              delay: tu2 * 1000,
+              easing: "linear",
+            });
+            tEnd = tu2 + UD2;
+          } else tEnd = t;
+          // pióro odkłada się na stronę: podskok i odbicie
+          const lift = tEnd + 0.16;
+          add(lift, REST.x + 120, REST.y - 120, 60, "cubic-bezier(.3,1.3,.5,1)");
+          add(lift + 0.42, REST.x, REST.y, REST.r, LIN);
+          const PT = PEN[PEN.length - 1][0];
+          A(
+            pen,
+            PEN.map(([tt, x, y, r, e]) => ({ transform: penT(x, y, r), offset: tt / PT, easing: e })),
+            { duration: PT * 1000 },
+          );
+
+          // KAMERA
+          if (K !== 1) return;
+          const Z = 1.42;
+          const sumB = sumHTML ? box(sum) : { x: 72, y: kb.y, w: 936, h: 300 };
+          const sy = sumB.y + Math.min(sumB.h, 420) / 2;
+          const pth = [
+            // start: oba nagłówki w kadrze (lewy brzeg „WINIEN” na x = 72)
+            [0, shot(cx(430, 1.3), cy(470, 1.3), 1.3, -2.5), EO],
+            [1.05, shot(cx(430, 1.34), cy(560, 1.34), 1.34, -1), IO],
+          ];
+          camPts.forEach(([tt, x, y], i) =>
+            pth.push([tt + 0.12, shot(cx(x, Z), cy(y, Z), Z, i % 2 ? 0.6 : -0.6), IO]),
+          );
+          // wynik: najazd na pierwszy wiersz (cały w kadrze), potem kadr z całym wynikiem i podkreśleniem
+          const s1El = sum.querySelector(".s1");
+          const s1B = s1El ? box(s1El) : sumB;
+          const s1w = s1El ? [...s1El.children].reduce((a, c) => a + c.offsetWidth, 0) + 30 : 600;
+          const s1x = s1B.x + s1w / 2,
+            s1y = s1B.y + s1B.h / 2;
+          const zP = Math.min(1.46, 1000 / s1w);
+          const uw = sumHTML ? $("u1").offsetWidth : 936;
+          const zS = Math.min(1.2, 1010 / uw),
+            sx = sumB.x + uw / 2;
+          const tk = HIT - 0.55;
+          pth.push([tk, shot(cx(sx, 1.2), cy(kb.y + 120, 1.2), 1.2, 0), IO]);
+          pth.push([HIT, shot(cx(s1x, zP * 0.9), cy(s1y, zP * 0.9), zP * 0.9, 0), LIN]);
+          pth.push([HIT + 0.12, shot(cx(s1x, zP), cy(s1y, zP), zP, -1.2), EO]);
+          pth.push([HIT + 0.5, shot(cx(sx, zS), cy(sy + 40, zS), zS, -0.2), IO]);
+          pth.push([tEnd, shot(cx(sx, zS * 0.97), cy(sy + 80, zS * 0.97), zS * 0.97, 0.3), BACK]);
+          pth.push([PT + 0.2, FULL, LIN]);
+          // czasy rosną
+          for (let i = 1; i < pth.length; i++)
+            if (pth[i][0] <= pth[i - 1][0]) pth[i][0] = pth[i - 1][0] + 0.01;
+          const T = pth[pth.length - 1][0];
+          A(
+            cam,
+            pth.map(([tt, tr, e]) => ({ transform: tr, offset: tt / T, easing: e })),
+            { duration: T * 1000 },
+          );
+        });
+      })();
+    </script>
+    <script src="base.js"></script>
+  </body>
+</html>

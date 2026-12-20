@@ -1,0 +1,835 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AI Wrapped: udział agentów</title>
+    <script>
+      (function () {
+        var d = new URLSearchParams(location.search).get("d");
+        document.write('<script src="' + (d ? "dane-" + d : "dane") + '.js"><\/script>');
+      })();
+    </script>
+    <link rel="stylesheet" href="fonts.css" />
+    <link rel="stylesheet" href="base.css" />
+    <style>
+      /* Karta UDZIAŁ AGENTÓW serii „limonka z pazurem” (wzór D-2026-12-19-02, karta z decyzji 19.12.2026,
+   uproszczona decyzjami D-2026-12-19-52 i -53: tylko teksty z DANE i liczby potrzebne do zrozumienia udziału,
+   każda liczba raz, bez dopisków karty).
+   Przy jednym agencie karty nie ma (komunikat awaryjny).
+   Dane: window.DANE.udzial_agentow i DANE.teksty.udzial_agentow (umowa: references/dane-kart.md).
+
+   Adres:
+     ?p=1..6  zestaw kolorów (domyślnie 5: jaskrawy żółty, odwrócony),
+     ?k=0..2  prowadzenie kamery (domyślnie 1),
+     ?t=N     wariant tekstu (od 1), bez t karta bierze `wybrany`,
+     ?d=nazwa plik danych dane-<nazwa>.js,
+     ?static  gotowy kadr bez animacji.
+
+   Układ: panel lidera (żeton, nazwa, wielki procent, „poleceń”, kapsuła z liczbą jego poleceń),
+   nagłówek z danych, tekst w osobnych liniach (etykieta / tytuł / treść), kratownica 10 x 10
+   (jedna kratka = 1% poleceń) i obok niej legenda: pasek koloru, żeton, nazwa i procent każdego agenta.
+
+   Animacja wejścia:
+     panel spada i ugina się, znaczek kręci się jak moneta, żeton lidera wpada wirując,
+     procent lidera rośnie do szczytu (lider + ok. 12%, nigdy ponad 100%), stoi 0,65 s, wraca do wyniku i stoi,
+     kapsuła z poleceniami wjeżdża z poślizgiem,
+     kratki lidera wyskakują jak popcorn, kratki mniejszych agentów wjeżdżają z boku z rozpędu i kratownica się zatacza,
+     wiersze legendy wjeżdżają po kolei i każdy nowy przepycha te, które już stoją,
+     nagłówek i trzy linie tekstu wchodzą jedna po drugiej, tytuł wyskakuje.
+
+   Kamera (warstwa .cam, ujęcie shot(x, y, zoom, obrót)); pełny kadr trzymany do 13 s:
+     k=1 OD OKRUSZKA DO LIDERA (nowe, domyślne):
+         0-0,35 s  zbliżenie na kratki najmniejszego agenta; kratownica buduje się od końca,
+         0,35-1,4 s przejazd po kratownicy do legendy, 1,4-2,05 s legenda (wiersze wjeżdżają i się przepychają),
+         2,05-2,35 s szarpnięcie w górę z rozmyciem; panel spada w kadr dokładnie wtedy,
+         2,35-4,9 s powolny najazd na procent lidera (szczyt ok. 3,7 s, wynik od ok. 4,8 s),
+         4,9-5,8 s odjazd do całej karty; nagłówek i tekst wchodzą od 5,0 s, pełny kadr do 13 s.
+     k=2 ODJAZD OD LICZBY (wg zatwierdzonego „Odjazdu od liczby”):
+         0-1,9 s kamera w środku procentu lidera, odjazd z obrotem, 2,2-2,55 s szarpnięcie w dół z rozmyciem na kratownicę,
+         2,55-4,0 s dryf po kratownicy, 4,0-4,7 s odjazd ze sprężyną do całej karty; tekst wchodzi od 4,3 s.
+     k=0 bez kamery (wejście kończy się ok. 4,5 s).
+   Każde prowadzenie kończy na pełnym kadrze. */
+      .card {
+        --bg: #0a0a0a;
+        --fg: #fff;
+        --acc: #d6ff2e;
+        --ink: #0a0a0a;
+        --muted: rgba(255, 255, 255, 0.56);
+        --line: rgba(255, 255, 255, 0.15);
+        --btnfg: #fff;
+        --ring: var(--acc);
+        --c1: var(--acc);
+        --c2: #fff;
+        --g1: 0s;
+        --g2: 1.3s;
+        --g4: 3s;
+        --cp: 1.1s;
+        color: var(--fg);
+      }
+      .foot span:last-child {
+        color: var(--fg);
+        font-weight: 600;
+      }
+      .cam {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1080px;
+        height: 1920px;
+        transform-origin: 0 0;
+        will-change: transform;
+      }
+
+      /* Żeton agenta: czarne kółko z kolorową ikoną i obwódką, czytelne na każdym tle */
+      .tok {
+        flex: none;
+        display: grid;
+        place-items: center;
+        width: 72px;
+        height: 72px;
+        border-radius: 50%;
+        background: #0a0a0a;
+        box-shadow: 0 0 0 3px var(--ring);
+      }
+      .tok img {
+        display: block;
+        width: 58%;
+        height: 58%;
+      }
+      .panel .tok {
+        --ring: var(--ink);
+      }
+
+      /* Panel: spada z góry, ugina się i odbija */
+      .panel {
+        top: 160px;
+        height: 484px;
+        padding: 44px 52px;
+        transform-origin: 50% 100%;
+      }
+      .go .panel {
+        animation: drop 0.95s linear calc(var(--g1) + 0.15s) both;
+      }
+      @keyframes drop {
+        0% {
+          transform: translateY(-760px) rotate(-7deg);
+        }
+        45% {
+          transform: translateY(0) rotate(0) scale(1.05, 0.88);
+        }
+        60% {
+          transform: translateY(-46px) rotate(1.6deg) scale(0.97, 1.05);
+        }
+        76% {
+          transform: translateY(0) scale(1.03, 0.95);
+        }
+        88% {
+          transform: translateY(-10px) scale(0.99, 1.01);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      .lead {
+        display: flex;
+        align-items: center;
+        gap: 22px;
+        height: 76px;
+        padding-right: 120px;
+      }
+      .lead .tok {
+        width: 76px;
+        height: 76px;
+      }
+      .lead b {
+        font-size: 50px;
+        line-height: 1;
+        white-space: nowrap;
+      }
+      .go .lead .tok {
+        animation: coin 0.9s cubic-bezier(0.2, 0.8, 0.2, 1)
+          calc(var(--g1) + 0.55s) both;
+      }
+      .badge {
+        right: 34px;
+        top: 34px;
+      }
+      .go .badge {
+        animation: coin 1s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--g1) + 0.7s)
+          both;
+      }
+      @keyframes coin {
+        from {
+          transform: rotateY(900deg) scale(0.2);
+        }
+      }
+      .num {
+        display: flex;
+        align-items: flex-end;
+        gap: 26px;
+        margin-top: 8px;
+      }
+      .num b {
+        font-size: 270px;
+        line-height: 0.86;
+        letter-spacing: -0.03em;
+        white-space: nowrap;
+      }
+      .num b small {
+        font-size: 0.46em;
+        letter-spacing: 0;
+        margin-left: 0.04em;
+      }
+      .go .num b {
+        animation: glitch 4.8s steps(1) calc(var(--g4) + 1.5s) infinite;
+      }
+      @keyframes glitch {
+        0%,
+        92%,
+        100% {
+          transform: none;
+          text-shadow: none;
+        }
+        93% {
+          transform: translateX(-9px) skewX(-9deg);
+          text-shadow: 12px 0 0 #fff;
+        }
+        95% {
+          transform: translateX(7px) skewX(7deg);
+          text-shadow: -12px 0 0 #fff;
+        }
+        97% {
+          transform: translateX(-3px);
+          text-shadow: none;
+        }
+      }
+      .num p {
+        font-size: 50px;
+        line-height: 1.02;
+        padding-bottom: 24px;
+      }
+      .panel .btn {
+        position: absolute;
+        left: 52px;
+        bottom: 40px;
+        color: var(--btnfg);
+      }
+      .go .panel .btn {
+        animation: skid 0.6s linear calc(var(--g1) + 1.25s) both;
+      }
+      @keyframes skid {
+        0% {
+          transform: translateX(-640px) skewX(-24deg);
+        }
+        62% {
+          transform: translateX(22px) skewX(10deg);
+        }
+        82% {
+          transform: translateX(-8px) skewX(-4deg);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      .go .btn i {
+        animation: spin 0.7s cubic-bezier(0.2, 0.8, 0.2, 1)
+          calc(var(--g1) + 1.7s) both;
+      }
+      @keyframes spin {
+        from {
+          transform: rotate(-540deg);
+        }
+      }
+
+      /* Nagłówek i tekst z danych: etykieta, tytuł i treść w osobnych liniach z wolną linią między nimi */
+      .copy {
+        position: absolute;
+        left: 72px;
+        right: 72px;
+        top: 690px;
+        height: 416px;
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-start;
+      }
+      .copy h2 {
+        font-size: 56px;
+        line-height: 1.06;
+        text-wrap: balance;
+      }
+      /* wolna linia między etykietą, nazwą i treścią: wysokość jednej linii treści (1,32 em treści) */
+      .copy .lb,
+      .copy .tt,
+      .copy .tr {
+        margin-top: var(--gap, 44px);
+      }
+      .copy .lb {
+        font-size: 34px;
+        line-height: 1.2;
+        font-weight: 600;
+        color: var(--fg);
+        opacity: 0.8;
+      }
+      .copy .tt {
+        font-size: 48px;
+        line-height: 1.08;
+        color: var(--acc);
+        text-wrap: balance;
+      }
+      .copy .tr {
+        font-size: 33px;
+        line-height: 1.32;
+        text-wrap: pretty;
+      }
+      .go .copy > * {
+        animation: in 0.6s cubic-bezier(0.2, 0.8, 0.2, 1)
+          calc(var(--cp) + var(--d, 0s)) both;
+      }
+      .go .copy .tt {
+        animation: pop 0.6s cubic-bezier(0.3, 1.5, 0.5, 1)
+          calc(var(--cp) + var(--d, 0s)) both;
+        transform-origin: 0 50%;
+      }
+
+      /* Kratownica: 100 kratek, jedna kratka = 1% poleceń */
+      .waf {
+        position: absolute;
+        left: 72px;
+        top: 1170px;
+        width: 552px;
+        height: 552px;
+      }
+      .go .waf {
+        animation: jolt 0.4s linear var(--tj, 99s) both;
+      }
+      @keyframes jolt {
+        0%,
+        100% {
+          transform: none;
+        }
+        30% {
+          transform: translateX(-16px) rotate(-1.5deg);
+        }
+        60% {
+          transform: translateX(8px) rotate(0.8deg);
+        }
+      }
+      .cell {
+        position: absolute;
+        width: 48px;
+        height: 48px;
+        border-radius: 10px;
+      }
+      .a0 {
+        background: var(--c1);
+      }
+      .a1 {
+        background: var(--c2);
+      }
+      .a2 {
+        box-shadow: inset 0 0 0 5px var(--acc);
+        background: repeating-linear-gradient(
+          -45deg,
+          var(--acc) 0 4px,
+          transparent 4px 11px
+        );
+      }
+      .go .cell {
+        animation: popb 0.34s linear var(--t) both;
+      }
+      .go .cell.mini {
+        animation: shove 0.42s linear var(--t) both;
+      }
+      @keyframes popb {
+        0% {
+          transform: scale(0) rotate(var(--r));
+        }
+        60% {
+          transform: scale(1.22) rotate(calc(var(--r) * -0.35));
+        }
+        80% {
+          transform: scale(0.94);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      @keyframes shove {
+        0% {
+          opacity: 0;
+          transform: translateX(520px) rotate(var(--r)) scale(1.4);
+        }
+        55% {
+          opacity: 1;
+          transform: translateX(-14px) rotate(calc(var(--r) * -0.3))
+            scale(0.86, 1.14);
+        }
+        78% {
+          transform: translateX(5px) scale(1.06, 0.95);
+        }
+        100% {
+          transform: none;
+        }
+      }
+
+      /* Legenda przy kratkach: pasek koloru, żeton, nazwa, procent; wyśrodkowana względem kratownicy */
+      .leg {
+        position: absolute;
+        left: 672px;
+        right: 72px;
+        top: 1170px;
+        height: 552px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 34px;
+      }
+      .row {
+        position: relative;
+        display: flex;
+        align-items: center;
+        gap: 18px;
+        min-height: 112px;
+      }
+      .row .sw {
+        flex: none;
+        width: 14px;
+        height: 104px;
+        border-radius: 5px;
+      }
+      .row .sw.a2 {
+        background-color: var(--bg);
+      }
+      .row div b {
+        display: block;
+        font-size: 80px;
+        line-height: 0.9;
+        letter-spacing: -0.02em;
+        white-space: nowrap;
+      }
+      .row div span {
+        display: block;
+        font-size: 30px;
+        font-weight: 600;
+        margin-bottom: 8px;
+        white-space: nowrap;
+      }
+      .go .row {
+        animation: var(--anim);
+      }
+      @keyframes elbow {
+        0% {
+          opacity: 0;
+          transform: translateX(560px) skewX(-22deg);
+        }
+        55% {
+          opacity: 1;
+          transform: translateX(-34px) skewX(8deg);
+        }
+        78% {
+          transform: translateX(10px) skewX(-3deg);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      @keyframes knock {
+        0%,
+        100% {
+          transform: none;
+        }
+        35% {
+          transform: translateX(-22px) rotate(-2deg);
+        }
+        70% {
+          transform: translateX(6px) rotate(0.6deg);
+        }
+      }
+
+      /* Stan awaryjny: jeden agent albo brak danych */
+      .none {
+        position: absolute;
+        left: 72px;
+        right: 72px;
+        top: 760px;
+        font-size: 54px;
+        line-height: 1.15;
+      }
+      .none span {
+        display: block;
+        margin-top: 24px;
+        font-family: Figtree, sans-serif;
+        font-size: 30px;
+        font-weight: 500;
+        letter-spacing: 0;
+        color: var(--muted);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <div
+        class="card"
+        id="card"
+        title="Kliknij albo naciśnij R, żeby odtworzyć animację od początku"
+      >
+        <div class="cam" id="cam">
+          <i class="ln v" style="left: 48px"></i
+          ><i class="ln v" style="left: 1031px"></i>
+          <i class="ln h" style="top: 126px"></i
+          ><i class="ln h" style="top: 1126px"></i
+          ><i class="ln h" style="top: 1806px"></i>
+
+          <div class="top in" style="--d: calc(var(--g1) + 0.05s)">
+            <b class="h"><i data-mark></i>AI Wrapped</b><span id="rok">#2026</span>
+          </div>
+
+          <div id="body"></div>
+
+          <div class="foot in" style="--d: calc(var(--g4) + 1.3s)">
+            <span id="user"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      (() => {
+        const $ = (id) => document.getElementById(id);
+        const q = new URLSearchParams(location.search),
+          card = $("card"),
+          cam = $("cam");
+        const esc = (s) =>
+          String(s).replace(
+            /[&<>"]/g,
+            (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
+          );
+
+        // Zestawy kolorów jak we wzorze: 1-4 ciemne, 5-6 jaskrawe odwrócone. Ta karta domyślnie: 5.
+        const NEON = {
+          1: "#D6FF2E",
+          2: "#FF4FA3",
+          3: "#FF6A2B",
+          4: "#3FE0FF",
+          5: "#FFD60A",
+          6: "#FF5FA8",
+        };
+        const p = NEON[+q.get("p")] ? +q.get("p") : 5,
+          neon = NEON[p];
+        const vars =
+          p >= 5
+            ? {
+                bg: neon,
+                fg: "#0A0A0A",
+                acc: "#0A0A0A",
+                ink: neon,
+                muted: "rgba(0,0,0,.66)",
+                line: "rgba(0,0,0,.22)",
+                btnfg: "#0A0A0A",
+                c2: "color-mix(in srgb,#0A0A0A 58%," + neon + ")",
+              }
+            : { acc: neon };
+        for (const k in vars) card.style.setProperty("--" + k, vars[k]);
+
+        // Oś czasu dla każdego prowadzenia kamery (sekundy): g1 panel, g2 kratownica, g4 stopka, cp tekst, c1 licznik, lg legenda
+        const K = q.has("k") ? +q.get("k") || 0 : 1;
+        const TL = {
+          0: { g1: 0, g2: 1.3, g4: 3.0, cp: 1.1, c1: 0.9, lg: 1.25, rev: false },
+          1: { g1: 1.82, g2: 0.0, g4: 4.5, cp: 5.0, c1: 2.72, lg: 0.9, rev: true }, // najpierw okruszki, panel spada w kadr kamery
+          2: { g1: -2, g2: 2.2, g4: 3.5, cp: 4.3, c1: 0.3, lg: 1.25, rev: false }, // panel stoi od początku, kamera siedzi w procencie
+        };
+        const T = TL[K] || TL[0];
+        ["g1", "g2", "g4", "cp"].forEach((k) =>
+          card.style.setProperty("--" + k, T[k] + "s"),
+        );
+
+        const D = window.DANE || {};
+        const U = D.udzial_agentow || {};
+        const A = (U.agenci || [])
+          .slice()
+          .sort((a, b) => (b.procent || 0) - (a.procent || 0))
+          .slice(0, 3);
+        $("user").textContent = D.uzytkownik || "";
+        if (D.rok) $("rok").textContent = "#" + D.rok;
+        const body = $("body");
+
+        // STAN AWARYJNY: przy jednym agencie tej karty nie ma
+        if (!(U.agentow_w_uzyciu >= 2) || A.length < 2) {
+          body.innerHTML =
+            '<div class="none h">Tej karty nie ma.<span>Karta udziału agentów powstaje tylko wtedy, gdy w roku pracowało co najmniej dwóch agentów.</span></div>';
+          return;
+        }
+
+        const nbsp = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, "\u00a0");
+        const forma = (n, one, few, many) =>
+          n === 1
+            ? one
+            : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)
+              ? few
+              : many;
+        const lead = A[0],
+          n = A.length;
+
+        // Teksty z DANE: etykieta / tytuł / treść w osobnych liniach, treść od wielkiej litery, reszta dosłownie
+        const TX = (D.teksty && D.teksty.udzial_agentow) || {};
+        const W = TX.warianty || [];
+        const ti = q.has("t") ? +q.get("t") - 1 : TX.wybrany || 0;
+        const war = W[ti] || W[0] || {};
+        const etykieta = war.etykieta || "",
+          tytul = war.tytul || "";
+        let tresc = war.tresc != null ? war.tresc : war.tekst || "";
+        tresc = tresc ? tresc.charAt(0).toUpperCase() + tresc.slice(1) : "";
+        // Twarde spacje w kodzie karty (dane zostają dosłowne): liczba nie odrywa się od słowa przed i po niej,
+        // krótkie przyimki i spójniki łączą się z następnym słowem.
+        const glue = (t) => {
+          let o = String(t || "");
+          for (let k = 0; k < 2; k++) {
+            o = o
+              .replace(/(\S)[ \t]+(?=\d)/g, "$1\u00a0")
+              .replace(/(\d[\d%]*)[ \t]+(?=\S)/g, "$1\u00a0")
+              .replace(/(^|[\s\u00a0])(w|z|i|a|o|u|na|ze|do|od|po|za|we|że)[ \t]+/gi, "$1$2\u00a0");
+          }
+          return o;
+        };
+        let copyHtml = '<h2 class="h" id="hdr">' + esc(glue(TX.naglowek)) + "</h2>";
+        let dd = 0.25;
+        if (etykieta) {
+          copyHtml += '<div class="lb" id="lb" style="--d:' + dd + 's">' + esc(glue(etykieta)) + "</div>";
+          dd += 0.2;
+        }
+        if (tytul) {
+          copyHtml += '<div class="tt h" id="tt" style="--d:' + dd + 's">' + esc(glue(tytul)) + "</div>";
+          dd += 0.3;
+        }
+        if (tresc) copyHtml += '<p class="tr" id="txt" style="--d:' + dd + 's">' + esc(glue(tresc)) + "</p>";
+
+        const tok = (a) =>
+          '<span class="tok"><img alt="" src="' + esc(a.ikona || a.ikona_mono || "") + '"></span>';
+
+        // Kratki: wierszami od lidera do najmniejszego; suma wyrównana do 100
+        const counts = A.map((a) => Math.max(1, Math.round(a.procent || 0)));
+        counts[0] += 100 - counts.reduce((x, y) => x + y, 0);
+        const owner = [];
+        counts.forEach((c, i) => {
+          for (let j = 0; j < c; j++) owner.push(i);
+        });
+
+        const PITCH = 56,
+          CELL = 48,
+          WX = 72,
+          WY = 1170;
+        const STEP = 0.011; // sekundy na kratkę
+        let s3 = 11;
+        const rnd3 = () =>
+          (s3 = (s3 * 1664525 + 1013904223) >>> 0) / 4294967296;
+        let cellsHtml = "";
+        let lastT = 0;
+        owner.forEach((o, i) => {
+          const ord = T.rev ? 99 - i : i;
+          // przy k=1 kratownica rusza 0,25 s przed startem, żeby pierwsza klatka nie była pusta
+          const t = T.g2 + ord * STEP + (o > 0 && !T.rev ? 0.12 : 0) - (T.rev ? 0.25 : 0);
+          lastT = Math.max(lastT, t);
+          const r = Math.round((rnd3() - 0.5) * 60);
+          cellsHtml +=
+            '<i class="cell a' + o + (o > 0 ? " mini" : "") +
+            '" style="left:' + (i % 10) * PITCH + "px;top:" + Math.floor(i / 10) * PITCH +
+            "px;--t:" + t.toFixed(3) + "s;--r:" + r + 'deg"></i>';
+        });
+
+        // Legenda: wiersze wjeżdżają po kolei (przy k=1 od najmniejszego), każdy nowy przepycha stojące
+        const legT0 = T.g2 + T.lg,
+          LSTEP = 0.32;
+        const arrive = A.map((_, i) => legT0 + (T.rev ? n - 1 - i : i) * LSTEP);
+        let legHtml = "";
+        A.forEach((a, i) => {
+          const anims = ["elbow 0.5s linear " + arrive[i].toFixed(2) + "s both"];
+          A.forEach((_, j) => {
+            if (arrive[j] > arrive[i])
+              anims.push("knock 0.35s linear " + (arrive[j] + 0.24).toFixed(2) + "s");
+          });
+          legHtml +=
+            '<div class="row" style="--anim:' + anims.join(",") + '"><i class="sw a' + i + '"></i>' + tok(a) +
+            '<div><span>' + esc(a.nazwa) + '</span><b class="h">' + a.procent + "%</b></div></div>";
+        });
+        card.style.setProperty(
+          "--tj",
+          (T.rev ? T.g2 + 0.1 : lastT + 0.3).toFixed(2) + "s",
+        );
+
+        body.innerHTML =
+          '<div class="panel">' +
+          '<div class="lead">' + tok(lead) + '<b class="h">' + esc(lead.nazwa) + "</b></div>" +
+          '<div class="badge"><i data-mark></i></div>' +
+          '<div class="num"><b class="h"><span id="nLead">' + lead.procent + '</span><small>%</small></b>' +
+          '<p class="h">poleceń</p></div>' +
+          '<div class="btn"><span>' + nbsp(lead.polecenia || 0) + " " +
+          forma(lead.polecenia || 0, "polecenie", "polecenia", "poleceń") +
+          "</span><i><i data-arrow></i></i></div>" +
+          "</div>" +
+          '<div class="copy" id="copy">' + copyHtml + "</div>" +
+          '<div class="waf" id="waf">' + cellsHtml + "</div>" +
+          '<div class="leg" id="leg">' + legHtml + "</div>";
+
+        // Tekst mieści się w swoim polu: przy dłuższych tekstach czcionki maleją krokami
+        const fitCopy = () => {
+          const c = $("copy"),
+            parts = [
+              [$("hdr"), 56, 40],
+              [$("lb"), 32, 26],
+              [$("tt"), 48, 36],
+              [$("txt"), 33, 27],
+            ].filter((x) => x[0]);
+          let k = 0;
+          const set = () => {
+            parts.forEach(([el, a, b]) => {
+              el.style.fontSize = Math.max(b, a - k) + "px";
+            });
+            c.style.setProperty("--gap", Math.round(Math.max(27, 33 - k) * 1.32) + "px");
+          };
+          set();
+          while (c.scrollHeight > c.clientHeight + 1 && k < 20) {
+            k += 2;
+            set();
+          }
+        };
+        fitCopy();
+        if (document.fonts) document.fonts.ready.then(fitCopy);
+
+        /* Licznik procentu lidera: rośnie do szczytu (najwyżej 100%), stoi chwilę, wraca do wyniku i stoi.
+     Szczyt: lider + 12% wartości, co najmniej +3 punkty, nigdy ponad 100. */
+        const nLead = $("nLead"),
+          LV = lead.procent,
+          PEAK = Math.min(100, Math.max(LV + 3, Math.round(LV * 1.12)));
+        const fixW = () => {
+          nLead.style.display = "inline-block";
+          nLead.style.minWidth = "";
+          nLead.textContent = PEAK;
+          const w1 = nLead.offsetWidth;
+          nLead.textContent = LV;
+          nLead.style.minWidth = Math.max(w1, nLead.offsetWidth) + "px";
+          nLead.style.textAlign = "right";
+        };
+        let lc = 0;
+        card.addEventListener("play", () => {
+          const id = ++lc,
+            t0 = performance.now(),
+            st = T.c1 * 1000,
+            UP = 1000,
+            HOLD = 650,
+            DOWN = 450;
+          const ease = (x) => 1 - Math.pow(1 - x, 3);
+          fixW();
+          (function frame(now) {
+            if (id !== lc) return;
+            const t = now - t0 - st;
+            const v =
+              t < 0
+                ? 0
+                : t < UP
+                  ? PEAK * ease(t / UP)
+                  : t < UP + HOLD
+                    ? PEAK
+                    : t < UP + HOLD + DOWN
+                      ? PEAK - (PEAK - LV) * ease((t - UP - HOLD) / DOWN)
+                      : LV;
+            nLead.textContent = Math.round(v);
+            if (t < UP + HOLD + DOWN) requestAnimationFrame(frame);
+          })(t0);
+        });
+
+        /* KAMERA. shot(x, y, zoom, obrót) ustawia kamerę tak, żeby punkt (x, y) karty był na środku kadru.
+     Każde prowadzenie to lista ujęć: [sekunda, ujęcie, sposób dojścia do następnego]. */
+        if (!K || !TL[K]) return;
+        const shot = (x, y, z, r = 0) =>
+          `translate(540px,960px) rotate(${r}deg) scale(${z}) translate(${-x}px,${-y}px)`;
+        const FULL = shot(540, 960, 1, 0);
+        const EO = "cubic-bezier(.2,.8,.2,1)",
+          IO = "cubic-bezier(.6,0,.4,1)",
+          BACK = "cubic-bezier(.3,1.4,.5,1)",
+          JERK = "cubic-bezier(.7,0,.2,1)",
+          LIN = "linear";
+        // położenie elementu na karcie (bez transformacji animacji)
+        const pos = (el) => {
+          let x = el.offsetWidth / 2,
+            y = el.offsetHeight / 2;
+          while (el && el !== cam) {
+            x += el.offsetLeft;
+            y += el.offsetTop;
+            el = el.offsetParent;
+          }
+          return { x, y };
+        };
+        // środek kratek najmniejszego agenta
+        const mine = owner.map((o, i) => [o, i]).filter(([o]) => o === n - 1);
+        const sx =
+          WX + mine.reduce((a, [, i]) => a + (i % 10) * PITCH + CELL / 2, 0) / mine.length;
+        const sy =
+          WY + mine.reduce((a, [, i]) => a + Math.floor(i / 10) * PITCH + CELL / 2, 0) / mine.length;
+
+        let path = null,
+          blurAt = null;
+        const build = () => {
+          const N = pos($("nLead")),
+            G = pos($("leg"));
+          if (K === 1) {
+            // OD OKRUSZKA DO LIDERA
+            path = [
+              [0, shot(sx - 40, sy - 60, 2.4, -5), LIN],
+              [0.35, shot(sx - 40, sy - 60, 2.4, -5), IO],
+              [1.4, shot(G.x - 40, G.y, 1.9, 2), LIN],
+              [2.05, shot(G.x - 50, G.y + 10, 1.85, 1), JERK],
+              [2.35, shot(N.x + 60, N.y - 20, 2.0, -3), LIN],
+              [4.9, shot(N.x + 80, N.y, 2.3, 0), EO],
+              [5.8, FULL, LIN],
+              [13, FULL, LIN],
+            ];
+            blurAt = 2.05;
+          } else {
+            // ODJAZD OD LICZBY
+            path = [
+              [0, shot(N.x, N.y, 6, 14), EO],
+              [1.9, shot(540, 402, 1.9, 0), LIN],
+              [2.2, shot(540, 402, 1.9, 0), JERK],
+              [2.55, shot(560, 1420, 1.9, 0), LIN],
+              [4.0, shot(560, 1446, 1.6, 0), BACK],
+              [4.7, FULL, LIN],
+              [13, FULL, LIN],
+            ];
+            blurAt = 2.2;
+          }
+        };
+
+        let running = [];
+        card.addEventListener("play", () => {
+          running.forEach((a) => a.cancel());
+          running = [];
+          build();
+          const total = path[path.length - 1][0];
+          running.push(
+            cam.animate(
+              path.map(([t, tr, e]) => ({
+                transform: tr,
+                offset: t / total,
+                easing: e,
+              })),
+              { duration: total * 1000, fill: "both" },
+            ),
+          );
+          if (blurAt !== null)
+            running.push(
+              cam.animate(
+                [
+                  { filter: "blur(0px)" },
+                  { filter: "blur(16px)" },
+                  { filter: "blur(0px)" },
+                ],
+                { duration: 360, delay: blurAt * 1000 },
+              ),
+            );
+        });
+      })();
+    </script>
+    <script src="base.js"></script>
+  </body>
+</html>

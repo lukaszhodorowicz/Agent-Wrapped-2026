@@ -1,0 +1,891 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AI Wrapped: rodzaj pracy</title>
+    <script>
+      (function () {
+        var d = new URLSearchParams(location.search).get("d");
+        document.write('<script src="' + (d ? "dane-" + d : "dane") + '.js"><\/script>');
+      })();
+    </script>
+    <link rel="stylesheet" href="fonts.css" />
+    <link rel="stylesheet" href="base.css" />
+    <style>
+      /* Karta RODZAJ PRACY serii „limonka z pazurem”: przeróbka zaakceptowanej karty Udział agentów (agenci.html).
+   Tylko teksty z DANE i liczby; jedyny napis spoza danych to „Pozostałe” w legendzie.
+   Dane: window.DANE.rodzaj_pracy i DANE.teksty.rodzaj_pracy (do czasu skryptu z rodzaj-probka.js).
+
+   Adres:
+     ?p=1..6  zestaw kolorów (domyślnie 6: jaskrawy róż, odwrócony, czarny panel),
+     ?k=0..2  prowadzenie kamery (domyślnie 1),
+     ?t=N     wariant tekstu (gdy dane mają listę wariantów), bez t karta bierze `wybrany`,
+     ?d=nazwa plik danych dane-<nazwa>.js,
+     ?static  gotowy kadr bez animacji.
+
+   Układ: nagłówek z danych (kończy się dwukropkiem, stoi nad panelem), panel kategorii z pierwszego
+   miejsca (nazwa, wielki procent, jednostka), tekst w osobnych liniach (etykieta / tytuł / treść),
+   kratownica 10 x 10 (jedna kratka = 1% rozmów) i obok legenda: trzy największe kategorie
+   i „Pozostałe” (reszta kategorii razem z nieprzypisanymi).
+
+   Animacja wejścia (kolejność: pytanie, potem odpowiedź):
+     nagłówek wchodzi na start zdanie po zdaniu (pierwsze już w pierwszej klatce),
+     potem panel spada i ugina się, znaczek kręci się jak moneta, nazwa kategorii wjeżdża z poślizgiem,
+     procent rośnie od zera do wyniku (nigdy powyżej wyniku) i w chwili dojścia sprężyście podskakuje (skala 1 → 1,08 → 1),
+     kratki lidera wyskakują jak popcorn, kratki pozostałych grup wjeżdżają z boku z rozpędu i kratownica się zatacza,
+     wiersze legendy wjeżdżają po kolei i każdy nowy przepycha te, które już stoją,
+     trzy linie tekstu wchodzą jedna po drugiej, tytuł wyskakuje.
+
+   Kamera (warstwa .cam, ujęcie shot(x, y, zoom, obrót)); pełny kadr trzymany do 15 s.
+   Ujęcia z nagłówkiem i panelem są liczone z położenia napisów: żaden napis nie jest ucięty krawędzią kadru.
+   Pasek górny wchodzi dopiero przy pełnym kadrze, żeby w zbliżeniach nie wystawał ucięty.
+     k=1 OD PYTANIA DO OKRUSZKA (domyślne): nagłówek, panel spada w kadr, powolny najazd na procent,
+         przejazd do kratek najmniejszej grupy, legenda, odjazd do całej karty (ok. 6,3 s); tekst od 6,0 s.
+     k=2 SZARPNIĘCIA: nagłówek, panel spada i kadr drży przy uderzeniu, szarpnięcie w dół z rozmyciem
+         na kratownicę, dryf, odjazd ze sprężyną do całej karty (5,5 s); legenda i tekst przy pełnym kadrze.
+     k=0 bez kamery (wejście kończy się ok. 5 s).
+   Każde prowadzenie kończy na pełnym kadrze. */
+      .card {
+        --bg: #0a0a0a;
+        --fg: #fff;
+        --acc: #d6ff2e;
+        --ink: #0a0a0a;
+        --muted: rgba(255, 255, 255, 0.56);
+        --line: rgba(255, 255, 255, 0.15);
+        --c1: var(--acc);
+        --c2: #fff;
+        --c3: rgba(255, 255, 255, 0.24);
+        --g1: 0s;
+        --g2: 1.3s;
+        --g4: 3s;
+        --cp: 1.1s;
+        --hd: 0s;
+        --c1t: 1s;
+        --tb: 0.05s;
+        color: var(--fg);
+      }
+      .foot span:last-child {
+        color: var(--fg);
+        font-weight: 600;
+      }
+      .cam {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1080px;
+        height: 1920px;
+        transform-origin: 0 0;
+        will-change: transform;
+      }
+
+      /* Nagłówek z danych: stoi nad panelem, dosunięty do niego dołem (dwukropek wskazuje panel) */
+      .hd {
+        position: absolute;
+        left: 72px;
+        right: 72px;
+        top: 146px;
+        height: 146px;
+        display: flex;
+        align-items: flex-end;
+      }
+      .hd h2 {
+        font-size: 56px;
+        line-height: 1.06;
+        text-wrap: balance;
+      }
+      /* każde zdanie nagłówka to osobny blok w linii: gdy oba mieszczą się w szerokości, linia łamie się między nimi */
+      .hd .s {
+        display: inline-block;
+      }
+      .go .hd .s {
+        animation: in 0.6s cubic-bezier(0.2, 0.8, 0.2, 1)
+          calc(var(--hd) + var(--d, 0s)) both;
+      }
+
+      /* Panel: spada z góry, ugina się i odbija */
+      .panel {
+        top: 316px;
+        height: 392px;
+        padding: 40px 52px;
+        transform-origin: 50% 100%;
+      }
+      .go .panel {
+        animation: drop 0.95s linear calc(var(--g1) + 0.15s) both;
+      }
+      @keyframes drop {
+        0% {
+          transform: translateY(-760px) rotate(-7deg);
+        }
+        45% {
+          transform: translateY(0) rotate(0) scale(1.05, 0.88);
+        }
+        60% {
+          transform: translateY(-46px) rotate(1.6deg) scale(0.97, 1.05);
+        }
+        76% {
+          transform: translateY(0) scale(1.03, 0.95);
+        }
+        88% {
+          transform: translateY(-10px) scale(0.99, 1.01);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      .lead {
+        display: flex;
+        align-items: center;
+        height: 76px;
+        margin-right: 120px;
+        overflow: visible;
+      }
+      .lead b {
+        font-size: 60px;
+        line-height: 1;
+        white-space: nowrap;
+      }
+      .go .lead b {
+        animation: skid 0.6s linear calc(var(--g1) + 0.55s) both;
+      }
+      @keyframes skid {
+        0% {
+          transform: translateX(-640px) skewX(-24deg);
+        }
+        62% {
+          transform: translateX(22px) skewX(10deg);
+        }
+        82% {
+          transform: translateX(-8px) skewX(-4deg);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      .badge {
+        right: 34px;
+        top: 34px;
+      }
+      .go .badge {
+        animation: coin 1s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--g1) + 0.7s)
+          both;
+      }
+      @keyframes coin {
+        from {
+          transform: rotateY(900deg) scale(0.2);
+        }
+      }
+      .num {
+        display: flex;
+        align-items: flex-end;
+        gap: 26px;
+        margin-top: 6px;
+      }
+      .num b {
+        font-size: 270px;
+        line-height: 0.86;
+        letter-spacing: -0.03em;
+        white-space: nowrap;
+      }
+      .num b small {
+        font-size: 0.46em;
+        letter-spacing: 0;
+        margin-left: 0.04em;
+      }
+      /* sprężysty podskok w chwili, gdy licznik dochodzi do wyniku (--c1t = start licznika + 1 s), potem glitch ze wzoru */
+      .go .num b {
+        transform-origin: 50% 100%;
+        animation:
+          bump 0.5s cubic-bezier(0.3, 1.5, 0.5, 1) var(--c1t) both,
+          glitch 4.8s steps(1) calc(var(--g4) + 1.5s) infinite;
+      }
+      @keyframes bump {
+        0%,
+        100% {
+          transform: none;
+        }
+        40% {
+          transform: scale(1.08);
+        }
+      }
+      @keyframes glitch {
+        0%,
+        92%,
+        100% {
+          transform: none;
+          text-shadow: none;
+        }
+        93% {
+          transform: translateX(-9px) skewX(-9deg);
+          text-shadow: 12px 0 0 #fff;
+        }
+        95% {
+          transform: translateX(7px) skewX(7deg);
+          text-shadow: -12px 0 0 #fff;
+        }
+        97% {
+          transform: translateX(-3px);
+          text-shadow: none;
+        }
+      }
+      .num p {
+        font-size: 50px;
+        line-height: 1.02;
+        padding-bottom: 24px;
+      }
+      .go .num p {
+        animation: in 0.6s cubic-bezier(0.2, 0.8, 0.2, 1)
+          calc(var(--g1) + 1.05s) both;
+      }
+
+      /* Tekst z danych: etykieta, tytuł i treść w osobnych liniach z wolną linią między nimi */
+      .copy {
+        position: absolute;
+        left: 72px;
+        right: 72px;
+        top: 756px;
+        height: 346px;
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-start;
+      }
+      .copy > * + * {
+        margin-top: var(--gap, 36px);
+      }
+      .copy .lb {
+        font-size: 34px;
+        line-height: 1.2;
+        font-weight: 600;
+        color: var(--fg);
+        opacity: 0.8;
+      }
+      .copy .tt {
+        font-size: 58px;
+        line-height: 1.06;
+        color: var(--acc);
+        text-wrap: balance;
+      }
+      .copy .tr {
+        font-size: 33px;
+        line-height: 1.32;
+        text-wrap: pretty;
+      }
+      .go .copy > * {
+        animation: in 0.6s cubic-bezier(0.2, 0.8, 0.2, 1)
+          calc(var(--cp) + var(--d, 0s)) both;
+      }
+      .go .copy .tt {
+        animation: pop 0.6s cubic-bezier(0.3, 1.5, 0.5, 1)
+          calc(var(--cp) + var(--d, 0s)) both;
+        transform-origin: 0 50%;
+      }
+
+      /* Kratownica: 100 kratek, jedna kratka = 1% rozmów */
+      .waf {
+        position: absolute;
+        left: 72px;
+        top: 1170px;
+        width: 552px;
+        height: 552px;
+      }
+      .go .waf {
+        animation: jolt 0.4s linear var(--tj, 99s) both;
+      }
+      @keyframes jolt {
+        0%,
+        100% {
+          transform: none;
+        }
+        30% {
+          transform: translateX(-16px) rotate(-1.5deg);
+        }
+        60% {
+          transform: translateX(8px) rotate(0.8deg);
+        }
+      }
+      .cell {
+        position: absolute;
+        width: 48px;
+        height: 48px;
+        border-radius: 10px;
+      }
+      .a0 {
+        background: var(--c1);
+      }
+      .a1 {
+        background: var(--c2);
+      }
+      .a2 {
+        box-shadow: inset 0 0 0 5px var(--acc);
+        background: repeating-linear-gradient(
+          -45deg,
+          var(--acc) 0 4px,
+          transparent 4px 11px
+        );
+      }
+      .a3 {
+        background: var(--c3);
+      }
+      .go .cell {
+        animation: popb 0.34s linear var(--t) both;
+      }
+      .go .cell.mini {
+        animation: shove 0.42s linear var(--t) both;
+      }
+      @keyframes popb {
+        0% {
+          transform: scale(0) rotate(var(--r));
+        }
+        60% {
+          transform: scale(1.22) rotate(calc(var(--r) * -0.35));
+        }
+        80% {
+          transform: scale(0.94);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      @keyframes shove {
+        0% {
+          opacity: 0;
+          transform: translateX(520px) rotate(var(--r)) scale(1.4);
+        }
+        55% {
+          opacity: 1;
+          transform: translateX(-14px) rotate(calc(var(--r) * -0.3))
+            scale(0.86, 1.14);
+        }
+        78% {
+          transform: translateX(5px) scale(1.06, 0.95);
+        }
+        100% {
+          transform: none;
+        }
+      }
+
+      /* Legenda przy kratkach: pasek koloru, nazwa, procent; wyśrodkowana względem kratownicy */
+      .leg {
+        position: absolute;
+        left: 672px;
+        right: 72px;
+        top: 1170px;
+        height: 552px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: var(--lgap, 24px);
+      }
+      .row {
+        position: relative;
+        display: flex;
+        align-items: center;
+        gap: 18px;
+      }
+      .row .sw {
+        flex: none;
+        align-self: stretch;
+        width: 14px;
+        border-radius: 5px;
+      }
+      .row .sw.a2 {
+        background-color: var(--bg);
+      }
+      .row div {
+        min-width: 0;
+      }
+      .row div b {
+        display: block;
+        font-size: var(--pf, 80px);
+        line-height: 0.9;
+        letter-spacing: -0.02em;
+        white-space: nowrap;
+      }
+      .row div span {
+        display: block;
+        font-size: 30px;
+        line-height: 1.15;
+        font-weight: 600;
+        margin-bottom: 8px;
+        text-wrap: balance;
+      }
+      .go .row {
+        animation: var(--anim);
+      }
+      @keyframes elbow {
+        0% {
+          opacity: 0;
+          transform: translateX(560px) skewX(-22deg);
+        }
+        55% {
+          opacity: 1;
+          transform: translateX(-34px) skewX(8deg);
+        }
+        78% {
+          transform: translateX(10px) skewX(-3deg);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      @keyframes knock {
+        0%,
+        100% {
+          transform: none;
+        }
+        35% {
+          transform: translateX(-22px) rotate(-2deg);
+        }
+        70% {
+          transform: translateX(6px) rotate(0.6deg);
+        }
+      }
+
+      /* Stan awaryjny: brak danych */
+      .none {
+        position: absolute;
+        left: 72px;
+        right: 72px;
+        top: 760px;
+        font-size: 54px;
+        line-height: 1.15;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <div
+        class="card"
+        id="card"
+        title="Kliknij albo naciśnij R, żeby odtworzyć animację od początku"
+      >
+        <div class="cam" id="cam">
+          <i class="ln v" style="left: 48px"></i
+          ><i class="ln v" style="left: 1031px"></i>
+          <i class="ln h" style="top: 126px"></i
+          ><i class="ln h" style="top: 1126px"></i
+          ><i class="ln h" style="top: 1806px"></i>
+
+          <div class="top in" style="--d: var(--tb)">
+            <b class="h"><i data-mark></i>AI Wrapped</b><span id="rok">#2026</span>
+          </div>
+
+          <div id="body"></div>
+
+          <div class="foot in" style="--d: calc(var(--g4) + 1.3s)">
+            <span id="user"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      (() => {
+        const $ = (id) => document.getElementById(id);
+        const q = new URLSearchParams(location.search),
+          card = $("card"),
+          cam = $("cam");
+        const esc = (s) =>
+          String(s).replace(
+            /[&<>"]/g,
+            (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
+          );
+
+        // Zestawy kolorów jak we wzorze: 1-4 ciemne, 5-6 jaskrawe odwrócone. Ta karta domyślnie: 6.
+        const NEON = {
+          1: "#D6FF2E",
+          2: "#FF4FA3",
+          3: "#FF6A2B",
+          4: "#3FE0FF",
+          5: "#FFD60A",
+          6: "#FF5FA8",
+        };
+        const p = NEON[+q.get("p")] ? +q.get("p") : 6,
+          neon = NEON[p];
+        const vars =
+          p >= 5
+            ? {
+                bg: neon,
+                fg: "#0A0A0A",
+                acc: "#0A0A0A",
+                ink: neon,
+                muted: "rgba(0,0,0,.66)",
+                line: "rgba(0,0,0,.22)",
+                c2: "color-mix(in srgb,#0A0A0A 58%," + neon + ")",
+                c3: "color-mix(in srgb,#0A0A0A 22%," + neon + ")",
+              }
+            : { acc: neon };
+        for (const k in vars) card.style.setProperty("--" + k, vars[k]);
+
+        // Oś czasu dla każdego prowadzenia kamery (sekundy): hd nagłówek (ujemne = pierwsze zdanie jest już
+        // w pierwszej klatce), g1 panel, c1 licznik, g2 kratownica, lg legenda (od startu kratownicy),
+        // cp tekst, g4 stopka, tb pasek górny (przy kamerze dopiero przy pełnym kadrze)
+        const K = q.has("k") ? +q.get("k") || 0 : 1;
+        const TL = {
+          0: { hd: -0.25, g1: 0.9, c1: 1.7, g2: 2.1, lg: 1.25, cp: 2.5, g4: 3.6, tb: 0.05, rev: false },
+          1: { hd: -0.25, g1: 1.0, c1: 1.8, g2: 3.4, lg: 0.7, cp: 6.0, g4: 4.6, tb: 5.9, rev: true }, // kratownica od końca, kamera jedzie do okruszka
+          2: { hd: -0.25, g1: 0.95, c1: 1.7, g2: 3.2, lg: 1.7, cp: 5.3, g4: 4.2, tb: 5.2, rev: false }, // legenda wchodzi przy odjeździe do pełnego kadru
+        };
+        const T = TL[K] || TL[0];
+        ["g1", "g2", "g4", "cp", "hd", "tb"].forEach((k) =>
+          card.style.setProperty("--" + k, T[k] + "s"),
+        );
+        card.style.setProperty("--c1t", T.c1 + 1 + "s"); // licznik dochodzi do wyniku po 1 s
+
+        const D = window.DANE || {};
+        const R = D.rodzaj_pracy || {};
+        const KAT = (R.kategorie || [])
+          .filter((k) => (k.procent || 0) > 0)
+          .sort((a, b) => (b.procent || 0) - (a.procent || 0));
+        $("user").textContent = D.uzytkownik || "";
+        if (D.rok) $("rok").textContent = "#" + D.rok;
+        const body = $("body");
+
+        // STAN AWARYJNY: bez kategorii karty nie ma
+        if (!KAT.length) {
+          body.innerHTML = '<div class="none h">Brak danych rodzaj_pracy.</div>';
+          return;
+        }
+
+        // Grupy na dole: trzy największe kategorie i jedna grupa „Pozostałe” (reszta kategorii + nieprzypisane)
+        const G = KAT.slice(0, 3).map((k, i) => ({ nazwa: k.nazwa, procent: k.procent, cls: i }));
+        const reszta =
+          KAT.slice(3).reduce((s, k) => s + (k.procent || 0), 0) + (R.nieprzypisane || 0);
+        if (reszta > 0) G.push({ nazwa: "Pozostałe", procent: reszta, cls: 3 });
+        const lead = G[0],
+          n = G.length;
+
+        // Teksty z DANE: etykieta / tytuł / treść w osobnych liniach, treść od wielkiej litery, reszta dosłownie.
+        // Dane mogą mieć pola wprost (próbka) albo listę wariantów (jak udzial_agentow).
+        const TX = (D.teksty && D.teksty.rodzaj_pracy) || {};
+        let war = TX;
+        if (Array.isArray(TX.warianty)) {
+          const ti = q.has("t") ? +q.get("t") - 1 : TX.wybrany || 0;
+          war = TX.warianty[ti] || TX.warianty[0] || {};
+        }
+        const naglowek = TX.naglowek || war.naglowek || "";
+        const etykieta = war.etykieta || "",
+          tytul = war.tytul || "";
+        let tresc = war.tresc != null ? war.tresc : war.tekst || "";
+        tresc = tresc ? tresc.charAt(0).toUpperCase() + tresc.slice(1) : "";
+        // Twarde spacje w kodzie karty (dane zostają dosłowne): liczba nie odrywa się od słowa przed i po niej,
+        // krótkie przyimki i spójniki łączą się z następnym słowem, a w każdym zdaniu dwa pierwsze i dwa ostatnie
+        // słowa trzymają się razem (słowo nie zostaje samo w linii ani nie wisi na jej końcu, np. „prawdziwej roboty?”).
+        const glue = (t, last = true) => {
+          let o = String(t || "");
+          for (let k = 0; k < 2; k++) {
+            o = o
+              .replace(/(\S)[ \t]+(?=\d)/g, "$1\u00a0")
+              .replace(/(\d[\d%]*)[ \t]+(?=\S)/g, "$1\u00a0")
+              .replace(/(^|[\s\u00a0])(w|z|i|a|o|u|na|ze|do|od|po|za|we|że)[ \t]+/gi, "$1$2\u00a0");
+          }
+          if (last) {
+            o = o
+              .replace(/(^|[.!?…][ \t]+)([^\s]+)[ \t]+(?=\S)/g, "$1$2\u00a0")
+              .replace(/[ \t]+([^\s]+[.!?…]+)(?=[ \t]|$)/g, "\u00a0$1")
+              .replace(/[ \t]+([^\s]+)\s*$/, "\u00a0$1");
+          }
+          return o;
+        };
+        let copyHtml = "";
+        let dd = 0;
+        if (etykieta) {
+          copyHtml += '<div class="lb" id="lb" style="--d:' + dd + 's">' + esc(glue(etykieta)) + "</div>";
+          dd += 0.2;
+        }
+        if (tytul) {
+          copyHtml += '<div class="tt h" id="tt" style="--d:' + dd + 's">' + esc(glue(tytul)) + "</div>";
+          dd += 0.3;
+        }
+        if (tresc) copyHtml += '<p class="tr" id="txt" style="--d:' + dd + 's">' + esc(glue(tresc)) + "</p>";
+
+        // Kratki: wierszami od lidera do „Pozostałych”; suma wyrównana do 100 na liderze
+        const counts = G.map((g) => Math.max(1, Math.round(g.procent || 0)));
+        counts[0] += 100 - counts.reduce((x, y) => x + y, 0);
+        const owner = [];
+        counts.forEach((c, i) => {
+          for (let j = 0; j < c; j++) owner.push(i);
+        });
+
+        const PITCH = 56,
+          CELL = 48,
+          WX = 72,
+          WY = 1170;
+        const STEP = 0.011; // sekundy na kratkę
+        let s3 = 11;
+        const rnd3 = () =>
+          (s3 = (s3 * 1664525 + 1013904223) >>> 0) / 4294967296;
+        let cellsHtml = "";
+        let lastT = 0;
+        owner.forEach((o, i) => {
+          const ord = T.rev ? 99 - i : i;
+          const t = T.g2 + ord * STEP + (o > 0 && !T.rev ? 0.12 : 0);
+          lastT = Math.max(lastT, t);
+          const r = Math.round((rnd3() - 0.5) * 60);
+          cellsHtml +=
+            '<i class="cell a' + G[o].cls + (o > 0 ? " mini" : "") +
+            '" style="left:' + (i % 10) * PITCH + "px;top:" + Math.floor(i / 10) * PITCH +
+            "px;--t:" + t.toFixed(3) + "s;--r:" + r + 'deg"></i>';
+        });
+
+        // Legenda: wiersze wjeżdżają po kolei (przy k=1 od ostatniego), każdy nowy przepycha stojące
+        const legT0 = T.g2 + T.lg,
+          LSTEP = 0.28;
+        const arrive = G.map((_, i) => legT0 + (T.rev ? n - 1 - i : i) * LSTEP);
+        let legHtml = "";
+        G.forEach((g, i) => {
+          const anims = ["elbow 0.5s linear " + arrive[i].toFixed(2) + "s both"];
+          G.forEach((_, j) => {
+            if (arrive[j] > arrive[i])
+              anims.push("knock 0.35s linear " + (arrive[j] + 0.24).toFixed(2) + "s");
+          });
+          legHtml +=
+            '<div class="row" style="--anim:' + anims.join(",") + '"><i class="sw a' + g.cls + '"></i>' +
+            "<div><span>" + esc(glue(g.nazwa, false)) + '</span><b class="h">' + g.procent + "%</b></div></div>";
+        });
+        card.style.setProperty(
+          "--tj",
+          (T.rev ? T.g2 + 0.1 : lastT + 0.3).toFixed(2) + "s",
+        );
+
+        // Nagłówek: każde zdanie w osobnym bloku w linii, wchodzą jedno po drugim
+        const hdrHtml = naglowek
+          .split(/(?<=[.!?…])\s+/)
+          .filter(Boolean)
+          .map((s, i) => '<span class="s" style="--d:' + (i * 0.3).toFixed(2) + 's">' + esc(glue(s)) + "</span>")
+          .join(" ");
+
+        body.innerHTML =
+          '<div class="hd"><h2 class="h" id="hdr">' + hdrHtml + "</h2></div>" +
+          '<div class="panel">' +
+          '<div class="lead" id="leadBox"><b class="h" id="leadName">' + esc(lead.nazwa) + "</b></div>" +
+          '<div class="badge"><i data-mark></i></div>' +
+          '<div class="num"><b class="h"><span id="nLead">' + lead.procent + '</span><small>%</small></b>' +
+          '<p class="h">' + esc(R.jednostka || "") + "</p></div>" +
+          "</div>" +
+          '<div class="copy" id="copy">' + copyHtml + "</div>" +
+          '<div class="waf" id="waf">' + cellsHtml + "</div>" +
+          '<div class="leg" id="leg">' + legHtml + "</div>";
+
+        // Każdy blok mieści się w swoim polu: przy dłuższych tekstach czcionki maleją krokami (nigdy poniżej 30 px)
+        const fit = () => {
+          // nagłówek nad panelem
+          const hd = $("hdr");
+          let f = 56;
+          hd.style.fontSize = f + "px";
+          while (hd.offsetHeight > 146 && f > 40) hd.style.fontSize = (f -= 2) + "px";
+          // nazwa kategorii w panelu (jedna linia obok znaczka)
+          const ln = $("leadName"),
+            lb = $("leadBox");
+          f = 60;
+          ln.style.fontSize = f + "px";
+          while (ln.scrollWidth > lb.clientWidth && f > 40) ln.style.fontSize = (f -= 2) + "px";
+          // tekst osiągnięcia
+          const c = $("copy"),
+            parts = [
+              [$("lb"), 34, 30],
+              [$("tt"), 58, 44],
+              [$("txt"), 33, 30],
+            ].filter((x) => x[0]);
+          let k = 0;
+          const set = () => {
+            parts.forEach(([el, a, b]) => {
+              el.style.fontSize = Math.max(b, a - k) + "px";
+            });
+            c.style.setProperty("--gap", Math.max(26, 36 - k) + "px");
+          };
+          set();
+          while (c.scrollHeight > c.clientHeight + 1 && k < 20) {
+            k += 2;
+            set();
+          }
+          // legenda: przy nazwach w dwóch liniach procenty i odstępy maleją
+          const lg = $("leg");
+          let pf = 80,
+            gp = 24;
+          const setL = () => {
+            lg.style.setProperty("--pf", pf + "px");
+            lg.style.setProperty("--lgap", gp + "px");
+          };
+          setL();
+          while (lg.scrollHeight > lg.clientHeight + 1 && pf > 56) {
+            pf -= 4;
+            gp = Math.max(8, gp - 4);
+            setL();
+          }
+        };
+        fit();
+        if (document.fonts) document.fonts.ready.then(fit);
+
+        /* Licznik procentu: rośnie od zera do wyniku w 1 s i stoi; nigdy nie pokazuje więcej niż wynik.
+     W chwili dojścia liczba sprężyście podskakuje (CSS: bump o czasie --c1t). */
+        const nLead = $("nLead"),
+          LV = lead.procent;
+        const fixW = () => {
+          nLead.style.display = "inline-block";
+          nLead.style.minWidth = "";
+          nLead.textContent = LV;
+          nLead.style.minWidth = nLead.offsetWidth + "px";
+          nLead.style.textAlign = "right";
+        };
+        let lc = 0;
+        card.addEventListener("play", () => {
+          const id = ++lc,
+            t0 = performance.now(),
+            st = T.c1 * 1000,
+            UP = 1000;
+          const ease = (x) => 1 - Math.pow(1 - x, 3);
+          fixW();
+          (function frame(now) {
+            if (id !== lc) return;
+            const t = now - t0 - st;
+            const v = t < 0 ? 0 : t < UP ? LV * ease(t / UP) : LV;
+            nLead.textContent = Math.min(LV, Math.round(v));
+            if (t < UP) requestAnimationFrame(frame);
+          })(t0);
+        });
+
+        /* KAMERA. shot(x, y, zoom, obrót) ustawia kamerę tak, żeby punkt (x, y) karty był na środku kadru.
+     Każde prowadzenie to lista ujęć: [sekunda, ujęcie, sposób dojścia do następnego]. */
+        if (!K || !TL[K]) return;
+        const shot = (x, y, z, r = 0) =>
+          `translate(540px,960px) rotate(${r}deg) scale(${z}) translate(${-x}px,${-y}px)`;
+        const FULL = shot(540, 960, 1, 0);
+        const EO = "cubic-bezier(.2,.8,.2,1)",
+          IO = "cubic-bezier(.6,0,.4,1)",
+          BACK = "cubic-bezier(.3,1.4,.5,1)",
+          JERK = "cubic-bezier(.7,0,.2,1)",
+          LIN = "linear";
+        // prostokąt elementu na karcie (bez transformacji animacji)
+        const box = (el) => {
+          const w = el.offsetWidth,
+            h = el.offsetHeight;
+          let x = 0,
+            y = 0;
+          while (el && el !== cam) {
+            x += el.offsetLeft;
+            y += el.offsetTop;
+            el = el.offsetParent;
+          }
+          return { x0: x, y0: y, x1: x + w, y1: y + h };
+        };
+        // ujęcie pilnowane przy krawędziach karty (zoom >= 1): kadr nie wychodzi poza kartę
+        const shotC = (x, y, z, r = 0) => {
+          z = Math.max(1, z);
+          const hw = 540 / z,
+            hh = 960 / z;
+          return shot(
+            Math.min(Math.max(x, hw), 1080 - hw),
+            Math.min(Math.max(y, hh), 1920 - hh),
+            z,
+            r,
+          );
+        };
+        // ujęcie, w którym pas x0..x1 mieści się cały (napisy nie są ucięte krawędzią), najwyżej zoom zmax
+        const fitX = (x0, x1, y, zmax, r = 0, dy = 0) => {
+          const z = Math.min(zmax, 1080 / (x1 - x0));
+          return { z, s: (k = 1, oy = 0) => shotC((x0 + x1) / 2, y + dy + oy, z * k, r) };
+        };
+        // środek kratek najmniejszej grupy
+        const small = counts.indexOf(Math.min(...counts));
+        const mine = owner.map((o, i) => [o, i]).filter(([o]) => o === small);
+        const sx =
+          WX + mine.reduce((a, [, i]) => a + (i % 10) * PITCH + CELL / 2, 0) / mine.length;
+        const sy =
+          WY + mine.reduce((a, [, i]) => a + Math.floor(i / 10) * PITCH + CELL / 2, 0) / mine.length;
+
+        let path = null,
+          blurAt = null;
+        const build = () => {
+          // Napisy, których kamera nie może uciąć: zdania nagłówka, nazwa kategorii, liczba i jednostka.
+          const S = [...document.querySelectorAll("#hdr .s")].map(box),
+            hr = Math.max(...S.map((b) => b.x1)),
+            hy = (Math.min(...S.map((b) => b.y0)) + Math.max(...S.map((b) => b.y1))) / 2,
+            nm = box($("leadName")),
+            un = box(document.querySelector(".num p")),
+            pr = Math.max(hr, nm.x1, un.x1),
+            pb = box(document.querySelector(".panel")),
+            L = box($("leg"));
+          // nagłówek sam (pas od lewej krawędzi tekstu do końca najdłuższego zdania, po 32 px zapasu)
+          const H = fitX(40, hr + 32, hy, 1.7);
+          // nagłówek z panelem: dochodzi koniec nazwy kategorii i słowa jednostki; znaczek panelu
+          // jest w kadrze cały albo wcale (sprawdzane przy najszerszym ujęciu, zoom x 0,94)
+          const bd = box(document.querySelector(".badge"));
+          let P = fitX(40, pr + 32, (hy + pb.y1) / 2, 1.6);
+          if (Math.max(540 / (P.z * 0.94), (40 + pr + 32) / 2) + 540 / (P.z * 0.94) > bd.x0 - 8)
+            P = fitX(40, Math.max(pr, bd.x1) + 32, (hy + pb.y1) / 2, 1.6);
+          // okruszek: kratki najmniejszej grupy, legenda zostaje poza kadrem (prawa krawędź < 660)
+          const zc = 2.4,
+            cx = Math.min(sx - 40, 660 - 540 / zc - 20);
+          // legenda cała w kadrze
+          const zl = Math.min(1.9, 1080 / (L.x1 - L.x0 + 60));
+          if (K === 1) {
+            // OD PYTANIA DO OKRUSZKA
+            path = [
+              [0, H.s(), LIN],
+              [0.85, H.s(0.97), IO],
+              [1.5, P.s(0.94), LIN],
+              [3.3, P.s(), IO],
+              [4.1, shotC(cx, sy - 60, zc, -4), LIN],
+              [4.4, shotC(cx + 10, sy - 40, zc * 0.97, -3), IO],
+              [5.0, shotC((L.x0 + L.x1) / 2, (L.y0 + L.y1) / 2, zl, 0), LIN],
+              [5.5, shotC((L.x0 + L.x1) / 2, (L.y0 + L.y1) / 2 + 10, zl * 0.97, 0), EO],
+              [6.3, FULL, LIN],
+              [15, FULL, LIN],
+            ];
+            blurAt = null;
+          } else {
+            // SZARPNIĘCIA: kadr drży, gdy panel uderza o dół (ok. 1,58 s), potem szarpnięcie w dół na kratownicę
+            const zw = 1.9,
+              wx = 664 - 540 / zw;
+            path = [
+              [0, H.s(), LIN],
+              [0.95, H.s(0.97), IO],
+              [1.5, P.s(), LIN],
+              [1.6, P.s(1, 16), LIN],
+              [1.68, P.s(), LIN],
+              [1.76, P.s(1, 8), LIN],
+              [1.84, P.s(), LIN],
+              [3.2, P.s(), JERK],
+              [3.5, shotC(wx, 1380, zw, 0), LIN],
+              [4.8, shotC(664 - 540 / 1.75, 1415, 1.75, 0), BACK],
+              [5.5, FULL, LIN],
+              [15, FULL, LIN],
+            ];
+            blurAt = 3.2;
+          }
+        };
+
+        let running = [];
+        card.addEventListener("play", () => {
+          running.forEach((a) => a.cancel());
+          running = [];
+          build();
+          const total = path[path.length - 1][0];
+          running.push(
+            cam.animate(
+              path.map(([t, tr, e]) => ({
+                transform: tr,
+                offset: t / total,
+                easing: e,
+              })),
+              { duration: total * 1000, fill: "both" },
+            ),
+          );
+          if (blurAt !== null)
+            running.push(
+              cam.animate(
+                [
+                  { filter: "blur(0px)" },
+                  { filter: "blur(16px)" },
+                  { filter: "blur(0px)" },
+                ],
+                { duration: 360, delay: blurAt * 1000 },
+              ),
+            );
+        });
+      })();
+    </script>
+    <script src="base.js"></script>
+  </body>
+</html>

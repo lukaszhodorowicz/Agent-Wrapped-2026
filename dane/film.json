@@ -1,0 +1,47 @@
+{
+  "_opis": [
+    "Ustawienia filmu z całej serii kart (bin/film.py). Jedyne miejsce, w którym zmieniasz kolejność kart, przejścia i czasy.",
+    "karty: kolejność w filmie. plik 'powiedzonka' = układ z DANE.powiedzonka_uklad, a gdy go nie ma, pierwszy z DANE.powiedzonka.pasuje. Karta agenci.html wypada, gdy udzial_agentow.agentow_w_uzyciu < 2. Karta porownanie.html wypada, gdy nie ma DANE.porownanie albo DANE.porownanie.pokaz nie jest true (porównanie wymaga zgody użytkownika).",
+    "przejscie: przejście PRZED tą kartą (wipe = ukośne cięcie, dive = wjazd w panel, drop = zrzut karty rogiem, bars = bloki kalendarza, whip = szarpnięcie w bok). Kolor bierze się z karty następnej, tak jak we wzorze.",
+    "czas: 'auto' = liczone przy każdym uruchomieniu z tekstów karty i jej animacji (zasady w 'czytanie'); liczba = sekundy karty od startu jej animacji do początku przejścia na następną.",
+    "czytanie: każdy tekst widoczny na końcowym kadrze potrzebuje sekundy_na_slowo * liczba słów + zapas od chwili, gdy jest w pełni widoczny; karta trwa najdłuższą z tych potrzeb, ale co najmniej koniec animacji + pelny_kadr_min i najwyżej koniec animacji + pelny_kadr_max.",
+    "pomin_teksty: selektory CSS tekstów, których nie liczymy do czytania ('*' = wszystkie karty): pasek górny i stopka serii, podpisy miesięcy kalendarza.",
+    "przejscia.start_nastepnej_ms: chwila przejścia, w której karta następna rusza ze swoją animacją (wcześniej stoi jej pierwsza klatka); domyślnie chwila, gdy karta następna stoi już na miejscu.",
+    "rozmycie_px: rozmycie szarpnięcia w kadrze 1080 px; wzór miał blur(10px) na scenie szerokiej ok. 427 px (okno 1440 x 800), czyli 10 * 1080 / 427.",
+    "wjazd: punkt wjazdu w panel (transform-origin) dla przejścia dive po tej karcie; 'auto' = środek panelu (.panel) karty, bez panelu '50% 21%' jak we wzorze.",
+    "tempo: ile razy szybciej gra cały film (z czasem na czytanie); karty i przejścia nagrywane z krokiem zegara tempo/fps s, składane w fps kl./s. 1 = bez przyspieszenia."
+  ],
+  "fps": 30,
+  "tempo": 1.23,
+  "czytanie": {
+    "sekundy_na_slowo": 0.3,
+    "zapas": 1.0,
+    "pelny_kadr_min": 2.0,
+    "pelny_kadr_max": 3.0
+  },
+  "pomin_teksty": {
+    "*": [".top", ".foot"],
+    "seria-3d.html": ["label"]
+  },
+  "karty": [
+    { "plik": "okladka.html", "czas": "auto" },
+    { "plik": "tokeny.html", "czas": "auto", "przejscie": "dive" },
+    { "plik": "agenci.html", "czas": "auto", "przejscie": "wipe" },
+    { "plik": "seria-3d.html", "czas": "auto", "przejscie": "bars" },
+    { "plik": "polecenia.html", "czas": "auto", "przejscie": "whip" },
+    { "plik": "powiedzonka", "czas": "auto", "przejscie": "wipe" },
+    { "plik": "rodzaj.html", "czas": "auto", "przejscie": "drop" },
+    { "plik": "typ.html", "czas": "auto", "przejscie": "dive" },
+    { "plik": "porownanie.html", "czas": "auto", "przejscie": "whip" },
+    { "plik": "koniec.html", "czas": "auto", "przejscie": "bars" }
+  ],
+  "przejscia": {
+    "wipe": { "nazwa": "ukośne cięcie", "start_nastepnej_ms": 720 },
+    "dive": { "nazwa": "wjazd w panel", "start_nastepnej_ms": 1040 },
+    "drop": { "nazwa": "zrzut karty rogiem", "start_nastepnej_ms": 800 },
+    "bars": { "nazwa": "bloki kalendarza", "start_nastepnej_ms": 1165 },
+    "whip": { "nazwa": "szarpnięcie w bok", "start_nastepnej_ms": 650 }
+  },
+  "rozmycie_px": 25.3,
+  "wjazd": {}
+}

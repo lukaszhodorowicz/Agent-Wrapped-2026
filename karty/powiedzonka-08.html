@@ -1,0 +1,713 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AI Wrapped: powiedzonka, licznik dzienny</title>
+    <script>
+      (function () {
+        var d = new URLSearchParams(location.search).get("d");
+        document.write(
+          '<script src="' + (d ? "dane-" + d : "dane") + '.js"><\/script>',
+        );
+      })();
+    </script>
+    <link rel="stylesheet" href="fonts.css" />
+    <link rel="stylesheet" href="base.css" />
+    <style>
+      /* KARTA POWIEDZONKA, UKŁAD 8 „LICZNIK DZIENNY”. Wzór „limonka z pazurem” (D-2026-12-19-02),
+   szkielet z tokeny.html, dane z window.DANE.powiedzonka.
+   Adres:
+     ?p=1..6  zestaw kolorów (domyślnie 2, róż; 5-6 jaskrawe odwrócone),
+     ?k=0..1  kamera (domyślnie 1; 0 = bez kamery),
+     ?d=nazwa plik danych dane-<nazwa>.js,
+     ?static  gotowy kadr bez animacji.
+   Na karcie: nagłówek „Twój przeciętny dzień z agentem” i najwyżej cztery wiersze planu dnia:
+   polecenia na dzień, dwa najczęstsze zwroty na dzień i najczęstsze przekleństwo na dzień
+   (bez przekleństwa: trzeci zwrot). Wiersz trafia na kartę tylko, gdy wynik dzienny wynosi co najmniej 1.
+
+   ANIMACJA WEJŚCIA (ok. 7 s, potem kadr stoi):
+     0,15-1,1 s  panel spada, ugina się i odbija; znaczek kręci się jak moneta; zegar stoi na 06:00;
+     0,9-1,5 s   wiersze planu dnia wjeżdżają z poślizgiem, liczniki na zerze;
+     1,6-5,6 s   zegar przewija dobę 06:00 → 23:59 (minuty rozmyte w biegu), liczniki rosną razem z nim,
+                 małe liczniki podskakują przy każdym kroku, linia dnia biegnie w dół i zapala kropki wierszy;
+     5,6 s       zegar staje z odbiciem, dwukropek mruga, zwrot w ostatnim wierszu dostaje zakreślenie
+                 i karta raz się trzęsie; 6,1 s stopka.
+
+   KAMERA (warstwa .cam, ujęcie = shot(x, y, zoom, obrót)):
+     k=1 „Dzień w planie” (domyślne): start bliżej na panelu z zegarem (obrót -2,5°), odjazd, gdy wiersze
+         wjeżdżają, powolny zjazd w dół, gdy zegar biegnie, najazd na ostatni wiersz w chwili zakreślenia,
+         powrót z odbiciem do pełnego kadru ok. 6,9 s.
+     k=0 bez kamery. */
+      .card {
+        --bg: #0a0a0a;
+        --fg: #fff;
+        --acc: #ff4fa3;
+        --ink: #0a0a0a;
+        --muted: rgba(255, 255, 255, 0.56);
+        --line: rgba(255, 255, 255, 0.15);
+        --dotln: rgba(255, 255, 255, 0.38);
+        --soft: rgba(255, 255, 255, 0.88);
+        --g1: 0s;
+        --g2: 0.9s;
+        --g3: 5.6s;
+        --g4: 6.1s;
+        color: var(--fg);
+      }
+      .cam {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1080px;
+        height: 1920px;
+        transform-origin: 0 0;
+        will-change: transform;
+      }
+
+      /* Trzęsienie całej karty: raz, gdy zegar staje i zwrot dostaje zakreślenie */
+      .card.go {
+        animation: shake 0.3s linear calc(var(--g3) + 0.15s);
+      }
+      @keyframes shake {
+        0%,
+        100% {
+          translate: 0 0;
+          rotate: 0deg;
+        }
+        15% {
+          translate: -12px 7px;
+          rotate: -0.7deg;
+        }
+        35% {
+          translate: 10px -6px;
+          rotate: 0.6deg;
+        }
+        55% {
+          translate: -7px 4px;
+          rotate: -0.3deg;
+        }
+        75% {
+          translate: 4px -2px;
+        }
+      }
+
+      /* PANEL: nagłówek i zegar doby; spada z góry, ugina się i odbija */
+      .panel {
+        top: 160px;
+        height: 520px;
+        transform-origin: 50% 100%;
+      }
+      .go .panel {
+        animation: drop 0.95s linear calc(var(--g1) + 0.15s) both;
+      }
+      @keyframes drop {
+        0% {
+          transform: translateY(-760px) rotate(-7deg);
+        }
+        45% {
+          transform: translateY(0) rotate(0) scale(1.05, 0.88);
+        }
+        60% {
+          transform: translateY(-46px) rotate(1.6deg) scale(0.97, 1.05);
+        }
+        76% {
+          transform: translateY(0) scale(1.03, 0.95);
+        }
+        88% {
+          transform: translateY(-10px) scale(0.99, 1.01);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      .pl {
+        position: absolute;
+        left: 52px;
+        top: 44px;
+        width: 700px;
+        font-size: 62px;
+        line-height: 1.04;
+        text-wrap: balance;
+      }
+      .badge {
+        right: 34px;
+        top: 34px;
+      }
+      .go .badge {
+        animation: coin 1s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--g1) + 0.7s)
+          both;
+      }
+      @keyframes coin {
+        from {
+          transform: rotateY(900deg) scale(0.2);
+        }
+      }
+
+      /* Zegar: cyfry w stałych polach, żeby nic nie skakało w biegu */
+      .clk {
+        position: absolute;
+        left: 40px;
+        bottom: 40px;
+        font-size: 270px;
+        line-height: 0.84;
+        letter-spacing: 0;
+        white-space: nowrap;
+        transform-origin: 0 100%;
+      }
+      .clk span {
+        display: inline-block;
+        text-align: center;
+      }
+      .clk .dg {
+        width: 0.58em;
+      }
+      .clk .cl {
+        width: 0.3em;
+        position: relative;
+        top: -0.06em;
+      }
+      .clk.run .mm {
+        filter: blur(3px);
+      }
+      .clk.hit {
+        animation: tick 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+      }
+      @keyframes tick {
+        from {
+          transform: scale(1.09) rotate(-1.5deg);
+        }
+      }
+      .clk.hit .cl {
+        animation: blink 0.3s steps(1) 0.15s 2;
+      }
+      @keyframes blink {
+        50% {
+          opacity: 0;
+        }
+      }
+
+      /* PLAN DNIA: linie wierszy, linia dnia z kropkami, liczba i zwrot */
+      .rows {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 720px;
+        height: 1086px;
+      }
+      .tl {
+        position: absolute;
+        left: 420px;
+        width: 1px;
+        top: 0;
+        bottom: 0;
+        background: var(--line);
+        transform-origin: top;
+      }
+      .go .tl {
+        animation: lnv 1s cubic-bezier(0.7, 0, 0.2, 1) calc(var(--g2) - 0.1s) both;
+      }
+      .tf {
+        position: absolute;
+        left: 418px;
+        width: 5px;
+        top: 0;
+        border-radius: 3px;
+        background: var(--acc);
+        transform-origin: top;
+      }
+      .row {
+        position: absolute;
+        left: 0;
+        right: 0;
+      }
+      .row::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 0;
+        height: 1px;
+        background: var(--line);
+        transform-origin: left;
+      }
+      .go .row::before {
+        animation: lnh 0.9s cubic-bezier(0.7, 0, 0.2, 1) var(--rd) both;
+      }
+      .go .row .rw {
+        animation: skid 0.6s linear var(--rd) both;
+      }
+      @keyframes skid {
+        0% {
+          opacity: 0;
+          transform: translateX(-700px) skewX(-24deg);
+        }
+        30% {
+          opacity: 1;
+        }
+        62% {
+          transform: translateX(22px) skewX(10deg);
+        }
+        82% {
+          transform: translateX(-8px) skewX(-4deg);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      .rw {
+        display: grid;
+        grid-template-columns: 312px 72px minmax(0, 1fr);
+        align-items: center;
+        height: 100%;
+        padding: 0 72px;
+      }
+      .n {
+        grid-column: 1;
+        text-align: right;
+        font-size: 168px;
+        line-height: 0.86;
+        letter-spacing: -0.03em;
+        padding-right: 12px;
+        white-space: nowrap;
+        color: var(--acc);
+      }
+      .n b {
+        display: inline-block;
+        font-weight: inherit;
+        transform-origin: 100% 70%;
+      }
+      .dot {
+        grid-column: 2;
+        justify-self: center;
+        width: 30px;
+        height: 30px;
+        border-radius: 50%;
+        border: 3px solid var(--dotln);
+        background: var(--bg);
+        position: relative;
+        z-index: 1;
+      }
+      .dot.on {
+        border-color: var(--acc);
+        background: var(--acc);
+      }
+      .lb {
+        grid-column: 3;
+        font-size: 60px;
+        line-height: 1.1;
+        font-weight: 600;
+        color: var(--soft);
+        white-space: nowrap;
+        padding-top: 0.5em;
+      }
+      .lb .ph {
+        font-family: "Bricolage Grotesque", "Arial Black", Arial, sans-serif;
+        font-weight: 700;
+        letter-spacing: -0.012em;
+        color: var(--fg);
+      }
+      .lb.wrap {
+        white-space: normal;
+        text-wrap: balance;
+      }
+
+      /* zakreślenie zwrotu w ostatnim wierszu, gdy zegar staje */
+      .lb .mk {
+        color: var(--ink);
+        padding: 0 0.14em;
+        margin-left: -0.04em;
+        border-radius: 0.14em;
+        -webkit-box-decoration-break: clone;
+        box-decoration-break: clone;
+        background-color: var(--acc);
+        background-image: linear-gradient(
+          105deg,
+          transparent 35%,
+          rgba(255, 255, 255, 0.75) 50%,
+          transparent 65%
+        );
+        background-size: 300% 100%;
+        background-position: 100% 0;
+        background-repeat: no-repeat;
+      }
+      .go .mk {
+        animation:
+          mark 0.45s cubic-bezier(0.6, 0, 0.3, 1) calc(var(--g3) + 0.05s) both,
+          shine 0.8s ease-in-out calc(var(--g3) + 0.55s) both;
+      }
+      @keyframes mark {
+        0% {
+          color: var(--fg);
+          background-color: transparent;
+        }
+        60% {
+          color: var(--ink);
+          background-color: var(--acc);
+          box-shadow: 0 0 0 12px color-mix(in srgb, var(--acc) 40%, transparent);
+        }
+        100% {
+          box-shadow: none;
+        }
+      }
+      @keyframes shine {
+        from {
+          background-position: 100% 0;
+        }
+        to {
+          background-position: 0 0;
+        }
+      }
+
+      .foot span:last-child {
+        color: var(--fg);
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <div
+        class="card"
+        id="card"
+        title="Kliknij albo naciśnij R, żeby odtworzyć animację od początku"
+      >
+        <div class="cam" id="cam">
+          <i class="ln v" style="left: 48px"></i
+          ><i class="ln v" style="left: 1031px"></i>
+          <i class="ln h" style="top: 126px"></i
+          ><i class="ln h" style="top: 1806px"></i>
+
+          <div class="top in" style="--d: calc(var(--g1) + 0.05s)">
+            <b class="h"><i data-mark></i>AI Wrapped</b><span id="year"></span>
+          </div>
+
+          <div class="panel" id="panel">
+            <div class="pl h" id="pl"></div>
+            <div class="badge"><i data-mark></i></div>
+            <div class="clk h" id="clk">
+              <span class="dg"></span><span class="dg"></span
+              ><span class="cl">:</span
+              ><span class="dg mm"></span><span class="dg mm"></span>
+            </div>
+          </div>
+
+          <div class="rows" id="rows">
+            <i class="tl"></i><i class="tf" id="tf"></i>
+          </div>
+
+          <div class="foot in" style="--d: var(--g4)">
+            <span id="user"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      (() => {
+        const $ = (id) => document.getElementById(id);
+        const q = new URLSearchParams(location.search),
+          card = $("card"),
+          cam = $("cam");
+        const D = window.DANE || {},
+          PW = D.powiedzonka || {};
+        const esc = (s) =>
+          String(s == null ? "" : s).replace(
+            /[&<>"]/g,
+            (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
+          );
+
+        // Zestawy kolorów: 1-4 ciemne (czarne tło i neon), 5-6 jaskrawe (neonowe tło i czarny panel). Domyślnie 2.
+        const NEON = {
+          1: "#D6FF2E",
+          2: "#FF4FA3",
+          3: "#FF6A2B",
+          4: "#3FE0FF",
+          5: "#FFD60A",
+          6: "#FF5FA8",
+        };
+        const p = NEON[+q.get("p")] ? +q.get("p") : 2,
+          neon = NEON[p];
+        const vars =
+          p >= 5
+            ? {
+                bg: neon,
+                fg: "#0A0A0A",
+                acc: "#0A0A0A",
+                ink: neon,
+                muted: "rgba(0,0,0,.75)",
+                line: "rgba(0,0,0,.22)",
+                dotln: "rgba(0,0,0,.45)",
+                soft: "rgba(0,0,0,.86)",
+              }
+            : { acc: neon };
+        for (const k in vars) card.style.setProperty("--" + k, vars[k]);
+
+        // Oś czasu (sekundy od startu): g2 wiersze, c0-c1 bieg zegara, g3 zegar staje, g4 stopka
+        const K = q.has("k") ? +q.get("k") || 0 : 1;
+        const T = { g1: 0, g2: 0.9, c0: 1.6, c1: 5.6, g3: 5.6, g4: 6.1 };
+        ["g1", "g2", "g3", "g4"].forEach((k) =>
+          card.style.setProperty("--" + k, T[k] + "s"),
+        );
+
+        // Formy
+        const NB = "\u00a0";
+        const nbsp = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, NB);
+        const plural = (n, one, few, many) =>
+          n === 1
+            ? one
+            : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)
+              ? few
+              : many;
+
+        // NAGŁÓWEK: krótkie słowa sklejone z następnym, ostatnie dwa słowa razem
+        const glue = (s) => {
+          for (let k = 0; k < 2; k++)
+            s = s.replace(
+              /(^|[ \u00a0„(])(w|z|i|a|o|u|na|ze|do|od|po|za|we|że) +/gi,
+              "$1$2" + NB,
+            );
+          return s.replace(/ +(?=\S+$)/, NB);
+        };
+        $("year").textContent = "#" + (D.rok || "");
+        $("pl").textContent = glue("Twój przeciętny dzień z agentem");
+        $("user").textContent = D.uzytkownik || "";
+
+        // WIERSZE: liczby roczne podzielone przez liczbę dni; wiersz tylko przy wyniku dziennym ≥ 1
+        const dni = +PW.dni || 0;
+        const perDay = (x) => (dni > 0 ? (+x || 0) / dni : 0);
+        const rows = [];
+        const pol = perDay(PW.polecenia);
+        if (pol >= 1) rows.push({ v: Math.round(pol), pol: true });
+        const zw = (PW.zwroty || []).filter((z) => perDay(z.liczba) >= 1);
+        const kl = (PW.przeklenstwa || []).filter((z) => perDay(z.liczba) >= 1)[0];
+        zw.slice(0, kl ? 2 : 3).forEach((z) =>
+          rows.push({ v: Math.round(perDay(z.liczba)), t: z.tekst }),
+        );
+        if (kl) rows.push({ v: Math.round(perDay(kl.liczba)), t: kl.tekst, mk: true });
+
+        const R = $("rows"),
+          RH = 1086 / 4;
+        const top0 = rows.length < 4 ? ((4 - rows.length) * RH) / 2 : 0;
+        const els = rows.map((r, i) => {
+          const d = document.createElement("div");
+          d.className = "row";
+          d.style.top = top0 + i * RH + "px";
+          d.style.height = RH + "px";
+          d.style.setProperty("--rd", T.g2 + i * 0.12 + "s");
+          const word = r.pol
+            ? plural(r.v, "polecenie", "polecenia", "poleceń")
+            : (r.v === 1 ? "raz" : "razy") +
+              " " +
+              '<span class="ph' +
+              (r.mk ? " mk" : "") +
+              '">' +
+              esc("„" + String(r.t).replace(/ /g, NB) + "”") +
+              "</span>";
+          d.innerHTML =
+            '<div class="rw"><div class="n h"><b>' +
+            nbsp(r.v) +
+            '</b></div><i class="dot"></i><div class="lb">' +
+            word +
+            "</div></div>";
+          R.appendChild(d);
+          return {
+            r,
+            row: d,
+            n: d.querySelector(".n b"),
+            dot: d.querySelector(".dot"),
+            lb: d.querySelector(".lb"),
+            y: top0 + i * RH + RH / 2,
+          };
+        });
+        // linia dnia: od górnej krawędzi pierwszego wiersza do kropki ostatniego
+        const tf = $("tf");
+        R.querySelector(".tl").style.top = top0 + "px";
+        tf.style.top = top0 + "px";
+        const tfEnd = els.length ? els[els.length - 1].y - top0 : 0;
+        tf.style.height = tfEnd + "px";
+
+        // ZEGAR
+        const clk = $("clk"),
+          dg = [...clk.querySelectorAll(".dg")];
+        const M0 = 6 * 60,
+          M1 = 23 * 60 + 59;
+        const setClock = (m) => {
+          const s =
+            String(Math.floor(m / 60)).padStart(2, "0") +
+            String(m % 60).padStart(2, "0");
+          dg.forEach((e, i) => (e.textContent = s[i]));
+        };
+
+        // Stan końcowy (także ?static)
+        function finalState() {
+          setClock(M1);
+          tf.style.transform = "none";
+          els.forEach((e) => {
+            e.n.textContent = nbsp(e.r.v);
+            e.dot.classList.add("on");
+          });
+        }
+        finalState();
+
+        // UKŁAD: jedna wielkość liczb dla wszystkich wierszy, podpisy w jednej linii albo w dwóch bez sierotki
+        function layout() {
+          const ns = els.map((e) => e.n.parentNode);
+          let fs = 168;
+          ns.forEach((n) => (n.style.fontSize = fs + "px"));
+          while (fs > 90 && ns.some((n) => n.scrollWidth > n.clientWidth))
+            ns.forEach((n) => (n.style.fontSize = (fs -= 4) + "px"));
+          els.forEach((e) => {
+            const lb = e.lb;
+            lb.classList.remove("wrap");
+            let f = 60;
+            lb.style.fontSize = f + "px";
+            while (f > 44 && lb.scrollWidth > lb.clientWidth)
+              lb.style.fontSize = (f -= 2) + "px";
+            if (lb.scrollWidth > lb.clientWidth) lb.classList.add("wrap");
+          });
+        }
+        layout();
+        if (document.fonts) document.fonts.ready.then(layout);
+        window.__layout = layout;
+
+        // BIEG DOBY: zegar 06:00 → 23:59, liczniki rosną razem z nim, linia dnia zapala kropki
+        const easeIO = (t) => -(Math.cos(Math.PI * t) - 1) / 2;
+        // Czas biegu doby czytany z animacji na osi dokumentu, a nie z zegara JS:
+        // zegar i liczniki idą równo z animacjami CSS i kamerą (także przy zwolnieniu nagrania).
+        let run = 0,
+          ref = null;
+        function day() {
+          const id = ++run;
+          if (ref) ref.cancel();
+          ref = clk.animate([{ opacity: 1 }, { opacity: 1 }], {
+            duration: (T.c1 + 0.2) * 1000,
+            fill: "forwards",
+          });
+          setClock(M0);
+          clk.classList.remove("hit", "run");
+          tf.style.transform = "scaleY(0)";
+          const last = els.map(() => 0);
+          els.forEach((e) => {
+            e.n.textContent = "0";
+            e.dot.classList.remove("on");
+          });
+          (function frame() {
+            if (id !== run) return;
+            const s = (ref.currentTime || 0) / 1000;
+            const lin = Math.max(0, Math.min(1, (s - T.c0) / (T.c1 - T.c0)));
+            const pr = easeIO(lin);
+            if (lin > 0 && lin < 1) clk.classList.add("run");
+            setClock(Math.round(M0 + (M1 - M0) * pr));
+            tf.style.transform = "scaleY(" + pr + ")";
+            els.forEach((e, i) => {
+              const v = pr >= 1 ? e.r.v : Math.floor(e.r.v * pr + 1e-9);
+              if (v !== last[i]) {
+                last[i] = v;
+                e.n.textContent = nbsp(v);
+                if (e.r.v <= 60)
+                  e.n.animate(
+                    [{ transform: "scale(1.16) rotate(-3deg)" }, { transform: "none" }],
+                    { duration: 220, easing: "cubic-bezier(.3,1.5,.5,1)" },
+                  );
+              }
+              if (!e.dot.classList.contains("on") && top0 + pr * tfEnd >= e.y - 1) {
+                e.dot.classList.add("on");
+                e.dot.animate(
+                  [
+                    { transform: "scale(1.9)", boxShadow: "0 0 0 0 " + neonRing() },
+                    { transform: "none", boxShadow: "0 0 0 22px transparent" },
+                  ],
+                  { duration: 520, easing: "cubic-bezier(.2,.8,.2,1)" },
+                );
+              }
+            });
+            if (lin >= 1) {
+              clk.classList.remove("run");
+              void clk.offsetWidth;
+              clk.classList.add("hit");
+              finalState();
+              return;
+            }
+            requestAnimationFrame(frame);
+          })();
+        }
+        const neonRing = () => getComputedStyle(card).getPropertyValue("--acc").trim();
+        card.addEventListener("play", day);
+
+        /* KAMERA. shot(x, y, zoom, obrót) ustawia kamerę tak, żeby punkt (x, y) karty był na środku kadru.
+     Prowadzenie to lista ujęć: [sekunda, ujęcie, sposób dojścia do następnego]. */
+        if (K !== 1) return;
+        const shot = (x, y, z, r = 0) =>
+          `translate(540px,960px) rotate(${r}deg) scale(${z}) translate(${-x}px,${-y}px)`;
+        const FULL = shot(540, 960, 1, 0);
+        const box = (el) => {
+          let x = 0,
+            y = 0,
+            e = el;
+          while (e && e !== cam) {
+            x += e.offsetLeft;
+            y += e.offsetTop;
+            e = e.offsetParent;
+          }
+          return { x, y, w: el.offsetWidth, h: el.offsetHeight };
+        };
+        const EO = "cubic-bezier(.2,.8,.2,1)",
+          IO = "cubic-bezier(.6,0,.4,1)",
+          BACK = "cubic-bezier(.3,1.4,.5,1)",
+          LIN = "linear";
+        // kadr nie wychodzi poza kartę
+        const cy = (y, z) => Math.max(960 / z, Math.min(1920 - 960 / z, y));
+        const cx = (x, z) => Math.max(540 / z, Math.min(1080 - 540 / z, x));
+        let running = [];
+
+        function path() {
+          // najazd na ostatni wiersz: w kadrze cała szerokość wszystkich wierszy (żadna liczba ani zwrot nie są ucięte)
+          const lastEl = els.length ? els[els.length - 1] : null;
+          const rb = lastEl ? box(lastEl.row) : { x: 0, y: 1400, w: 1080, h: 270 };
+          // mierzone na wartościach końcowych (w chwili startu liczniki stoją na zerze)
+          const ext = els.map((e) => {
+            const w0 = e.lb.style.width,
+              t0 = e.n.textContent;
+            e.lb.style.width = "max-content"; // szerokość samego tekstu podpisu
+            e.n.textContent = nbsp(e.r.v);
+            const l = box(e.lb),
+              nx = box(e.n).x;
+            e.lb.style.width = w0;
+            e.n.textContent = t0;
+            return [nx, l.x + l.w];
+          });
+          const x0 = ext.length ? Math.min(...ext.map((a) => a[0])) : 240,
+            x1 = ext.length ? Math.max(...ext.map((a) => a[1])) : 840;
+          const tx = (x0 + x1) / 2,
+            ty = rb.y + rb.h / 2,
+            zH = Math.max(1, Math.min(1.45, 1080 / (x1 - x0 + 160)));
+          return [
+            [0, shot(540, cy(560, 1.2), 1.2, -2.5), EO],
+            [1.5, shot(540, cy(760, 1.1), 1.1, 0), IO],
+            [T.g3 - 0.05, shot(540, cy(1100, 1.07), 1.07, 0.6), EO],
+            [T.g3 + 0.3, shot(cx(tx, zH), cy(ty, zH), zH, -2), LIN],
+            [T.g3 + 0.75, shot(cx(tx, zH * 1.02), cy(ty, zH * 1.02), zH * 1.02, -1.5), BACK],
+            [T.g3 + 1.35, FULL, LIN],
+          ];
+        }
+
+        card.addEventListener("play", () => {
+          running.forEach((r) => r.cancel());
+          running = [];
+          const pth = path();
+          const total = pth[pth.length - 1][0];
+          running.push(
+            cam.animate(
+              pth.map(([t, tr, e]) => ({
+                transform: tr,
+                offset: t / total,
+                easing: e,
+              })),
+              { duration: total * 1000, fill: "both" },
+            ),
+          );
+        });
+      })();
+    </script>
+    <script src="base.js"></script>
+  </body>

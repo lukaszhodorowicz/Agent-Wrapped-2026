@@ -1,0 +1,781 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AI Wrapped: Powiedzonka, typ rozmówcy</title>
+    <script>
+      (function () {
+        var d = new URLSearchParams(location.search).get("d");
+        document.write(
+          '<script src="' + (d ? "dane-" + d : "dane") + '.js"><\/script>',
+        );
+      })();
+    </script>
+    <link rel="stylesheet" href="fonts.css" />
+    <link rel="stylesheet" href="base.css" />
+    <style>
+      /* KARTA POWIEDZONKA, UKŁAD 12 „TYP ROZMÓWCY”. Wzór „limonka z pazurem”, dane z window.DANE.powiedzonka.
+   Na karcie (zatwierdzone 18.12.2026): „Twój typ: <typ>”, trzy dowody („<przekleństwo>: co N. polecenie”,
+   „N% poleceń to pytania”, „„<zwrot 1>” N razy”), na dole „Pokrewne typy: …”.
+   Bez przekleństw (K = 0) dowód z przekleństwem odpada, zostają dwa.
+   Adres:
+     ?p=1..6  zestaw kolorów (domyślnie 6, róż jaskrawy; 5-6 jaskrawe odwrócone),
+     ?k=0..1  kamera (domyślnie 1),
+     ?d=nazwa plik danych dane-<nazwa>.js (np. ?d=maly),
+     ?static  gotowy kadr bez animacji.
+
+   RYSUNEK: maszyna losująca (jednoręki bandyta): czarny korpus, okno bębna z cieniem walca,
+   znaczniki linii wygranej po bokach okna, dźwignia z gałką z prawej.
+
+   ANIMACJA (k=0, ok. 6,5 s, potem kadr stoi):
+     0,15-1,0 s  maszyna spada z góry, ugina się i odbija; znaczek kręci się jak moneta;
+     1,0-1,8 s   dźwignia idzie w dół i wraca z odbiciem;
+     1,25-4,2 s  bęben kręci się z rozmyciem: przelatują nazwy typów, zwalnia, przy końcu widać
+                 pokrewny typ, przestrzeliwuje i staje na wyniku;
+     4,2 s       wygrana: błysk po oknie, wynik podskakuje, znaczniki migają, karta się trzęsie;
+     4,7-5,3 s   trzy dowody wjeżdżają po kolei, liczby wbijają się i dobiegają do wartości;
+     5,75 s      „Pokrewne typy” zapalają się słowo po słowie; 6,2 s stopka.
+   KAMERA k=1 (ok. 10 s): start blisko na maszynie z dźwignią, najazd na bęben w czasie losowania,
+     szarpnięcie przy wygranej, odjazd z odbiciem do pełnego kadru (5,05 s), dowody od 5,1 s. */
+      .card {
+        --bg: #0a0a0a;
+        --fg: #fff;
+        --acc: #ff5fa8;
+        --ink: #0a0a0a;
+        --muted: rgba(255, 255, 255, 0.56);
+        --line: rgba(255, 255, 255, 0.15);
+        --g1: 0s;
+        --pull: 1s;
+        --land: 4.2s;
+        --g4: 4.7s;
+        --g5: 5.75s;
+        color: var(--fg);
+      }
+      .cam {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1080px;
+        height: 1920px;
+        transform-origin: 0 0;
+        will-change: transform;
+      }
+
+      /* trzęsienie całej karty przy wygranej */
+      .card.go {
+        animation: shake 0.34s linear calc(var(--land) + 0.02s);
+      }
+      @keyframes shake {
+        0%,
+        100% {
+          translate: 0 0;
+          rotate: 0deg;
+        }
+        15% {
+          translate: -14px 8px;
+          rotate: -0.8deg;
+        }
+        35% {
+          translate: 11px -6px;
+          rotate: 0.6deg;
+        }
+        55% {
+          translate: -7px 4px;
+          rotate: -0.3deg;
+        }
+        75% {
+          translate: 4px -2px;
+        }
+      }
+
+      /* MASZYNA: korpus spada z góry, ugina się i odbija */
+      .panel.machine {
+        top: 160px;
+        right: 152px;
+        height: 680px;
+        transform-origin: 50% 100%;
+      }
+      .go .machine {
+        animation: drop 0.85s linear calc(var(--g1) + 0.15s) both;
+      }
+      @keyframes drop {
+        0% {
+          transform: translateY(-820px) rotate(-7deg);
+        }
+        45% {
+          transform: translateY(0) rotate(0) scale(1.05, 0.88);
+        }
+        60% {
+          transform: translateY(-46px) rotate(1.6deg) scale(0.97, 1.05);
+        }
+        76% {
+          transform: translateY(0) scale(1.03, 0.95);
+        }
+        88% {
+          transform: translateY(-10px) scale(0.99, 1.01);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      .pl {
+        position: absolute;
+        left: 52px;
+        top: 46px;
+        font-size: 64px;
+        line-height: 1;
+      }
+      .badge {
+        right: 34px;
+        top: 30px;
+      }
+      .go .badge {
+        animation: coin 1s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--g1) + 0.65s)
+          both;
+      }
+      @keyframes coin {
+        from {
+          transform: rotateY(900deg) scale(0.2);
+        }
+      }
+
+      /* okno bębna */
+      .reel {
+        position: absolute;
+        left: 44px;
+        right: 44px;
+        top: 160px;
+        height: 470px;
+        border-radius: 30px;
+        background: var(--bg);
+        overflow: hidden;
+      }
+      /* cień walca: ciemniej przy górnej i dolnej krawędzi */
+      .reel::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: 2;
+        pointer-events: none;
+        background: linear-gradient(
+          var(--shade) 0%,
+          transparent 26%,
+          transparent 74%,
+          var(--shade) 100%
+        );
+      }
+      /* błysk po oknie przy wygranej */
+      .reel::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: 3;
+        pointer-events: none;
+        background: linear-gradient(
+          105deg,
+          transparent 35%,
+          rgba(255, 255, 255, 0.7) 50%,
+          transparent 65%
+        );
+        background-size: 300% 100%;
+        background-position: 100% 0;
+        background-repeat: no-repeat;
+        opacity: 0;
+      }
+      .go .reel::after {
+        animation: shine 0.75s ease-in-out calc(var(--land) + 0.05s) both;
+      }
+      @keyframes shine {
+        0% {
+          opacity: 1;
+          background-position: 100% 0;
+        }
+        99% {
+          opacity: 1;
+          background-position: 0 0;
+        }
+        100% {
+          opacity: 0;
+          background-position: 0 0;
+        }
+      }
+      .strip {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 0;
+        will-change: transform, filter;
+      }
+      .cell {
+        height: var(--ch, 470px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0 30px;
+      }
+      .cell b {
+        display: block;
+        width: 100%;
+        text-align: center;
+        line-height: 0.9;
+        letter-spacing: -0.02em;
+        color: var(--fg);
+        text-wrap: balance;
+        overflow-wrap: normal;
+        word-break: keep-all;
+      }
+      .go .cell.win b {
+        animation: winpop 0.6s cubic-bezier(0.3, 1.6, 0.5, 1) var(--land) both;
+      }
+      @keyframes winpop {
+        0% {
+          transform: scale(1);
+        }
+        35% {
+          transform: scale(1.13) rotate(-1.5deg);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      /* znaczniki linii wygranej po bokach okna */
+      .pay {
+        position: absolute;
+        top: calc(160px + 235px - 22px);
+        width: 0;
+        height: 0;
+        border-top: 22px solid transparent;
+        border-bottom: 22px solid transparent;
+      }
+      .pay.l {
+        left: 10px;
+        border-left: 26px solid var(--ink);
+      }
+      .pay.r {
+        right: 10px;
+        border-right: 26px solid var(--ink);
+      }
+      .go .pay {
+        animation: blink 0.9s steps(1) var(--land) both;
+      }
+      @keyframes blink {
+        0%,
+        34%,
+        68% {
+          opacity: 1;
+        }
+        17%,
+        51% {
+          opacity: 0;
+        }
+      }
+
+      /* dźwignia: mocowanie przy boku maszyny, ramię z gałką; pociągnięcie = odbicie ramienia w dół */
+      .lever {
+        position: absolute;
+        left: 928px;
+        top: 160px;
+        width: 112px;
+        height: 680px;
+        overflow: visible;
+      }
+      .go .lever {
+        animation: drop 0.85s linear calc(var(--g1) + 0.15s) both;
+        transform-origin: -428px 680px;
+      }
+      .lever .f {
+        fill: var(--acc);
+      }
+      .lever .hl {
+        fill: var(--ink);
+      }
+      .lever .arm {
+        transform-box: view-box;
+        transform-origin: 50px 395px;
+      }
+      .go .lever .arm {
+        animation: pull 0.8s linear var(--pull) both;
+      }
+      @keyframes pull {
+        0% {
+          transform: none;
+        }
+        40% {
+          transform: scaleY(-0.86);
+        }
+        52% {
+          transform: scaleY(-0.86);
+        }
+        78% {
+          transform: scaleY(1.08);
+        }
+        90% {
+          transform: scaleY(0.97);
+        }
+        100% {
+          transform: none;
+        }
+      }
+
+      /* DOWODY: trzy wiersze w siatce */
+      .proofs {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 880px;
+        height: 630px;
+        display: flex;
+        flex-direction: column;
+      }
+      .pr {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        padding: 0 72px;
+        border-bottom: 1px solid var(--line);
+        white-space: nowrap;
+        font-size: 60px;
+        font-weight: 600;
+        line-height: 1;
+        color: var(--fg);
+      }
+      .pr .n {
+        font-size: 1.7em;
+        letter-spacing: -0.03em;
+        display: inline-block;
+        transform-origin: 30% 60%;
+      }
+      .pr .w {
+        font-family: "Bricolage Grotesque", "Arial Black", Arial, sans-serif;
+        font-weight: 700;
+        letter-spacing: -0.012em;
+      }
+      .pr .chip {
+        display: inline-block;
+        font-family: "Bricolage Grotesque", "Arial Black", Arial, sans-serif;
+        font-weight: 700;
+        letter-spacing: -0.012em;
+        background: var(--acc);
+        color: var(--ink);
+        padding: 0.06em 0.2em 0.1em;
+        border-radius: 0.18em;
+      }
+      .go .pr > span {
+        animation: slam 0.55s linear calc(var(--g4) + var(--d)) both;
+      }
+      @keyframes slam {
+        0% {
+          opacity: 0;
+          transform: translateX(-260px) skewX(-18deg);
+        }
+        55% {
+          opacity: 1;
+          transform: translateX(18px) skewX(6deg);
+        }
+        78% {
+          transform: translateX(-6px) skewX(-2deg);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      .go .pr .n {
+        animation: bam 0.5s linear calc(var(--g4) + var(--d) + 0.12s) both;
+      }
+      @keyframes bam {
+        0% {
+          opacity: 0;
+          transform: scale(2.4) rotate(-10deg);
+        }
+        55% {
+          opacity: 1;
+          transform: scale(0.9) rotate(3deg);
+        }
+        78% {
+          transform: scale(1.06) rotate(-1deg);
+        }
+        100% {
+          transform: none;
+        }
+      }
+
+      /* POKREWNE TYPY */
+      .rel {
+        position: absolute;
+        left: 72px;
+        right: 72px;
+        top: 1510px;
+        height: 296px;
+        display: flex;
+        align-items: center;
+        white-space: nowrap;
+        font-size: 50px;
+        line-height: 1.1;
+        font-weight: 600;
+      }
+      .rel .lab {
+        color: var(--muted);
+      }
+      .rel b {
+        font-family: "Bricolage Grotesque", "Arial Black", Arial, sans-serif;
+        font-weight: 700;
+        letter-spacing: -0.012em;
+        font-size: 1.16em;
+        color: var(--fg);
+      }
+      .go .rel .w {
+        display: inline-block;
+        animation: word 0.4s ease-out calc(var(--g5) + var(--i) * 0.09s) both;
+      }
+      @keyframes word {
+        0% {
+          opacity: 0;
+          transform: translateY(30px);
+          text-shadow: 0 0 22px var(--acc);
+        }
+        50% {
+          opacity: 1;
+        }
+        100% {
+          transform: none;
+          text-shadow: none;
+        }
+      }
+      .foot span:last-child {
+        color: var(--fg);
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <div
+        class="card"
+        id="card"
+        title="Kliknij albo naciśnij R, żeby odtworzyć animację od początku"
+      >
+        <div class="cam" id="cam">
+          <i class="ln v" style="left: 48px"></i
+          ><i class="ln v" style="left: 1031px"></i>
+          <i class="ln h" style="top: 126px"></i
+          ><i class="ln h" style="top: 880px"></i
+          ><i class="ln h" style="top: 1806px"></i>
+
+          <div class="top in" style="--d: calc(var(--g1) + 0.05s)">
+            <b class="h"><i data-mark></i>AI Wrapped</b><span id="year"></span>
+          </div>
+
+          <div class="panel machine" id="machine">
+            <div class="pl h">Twój typ:</div>
+            <div class="badge"><i data-mark></i></div>
+            <div class="reel" id="reel"><div class="strip" id="strip"></div></div>
+            <i class="pay l"></i><i class="pay r"></i>
+          </div>
+          <svg class="lever" id="lever" viewBox="0 0 112 680" aria-hidden="true">
+            <rect x="-6" y="345" width="38" height="100" rx="10" class="f" />
+            <g class="arm">
+              <rect x="42" y="110" width="16" height="285" rx="8" class="f" />
+              <circle cx="50" cy="104" r="36" class="f" />
+              <circle cx="39" cy="92" r="10" class="hl" />
+            </g>
+            <circle cx="50" cy="395" r="24" class="f" />
+          </svg>
+
+          <div class="proofs" id="proofs"></div>
+          <div class="rel" id="rel"></div>
+
+          <div class="foot in" id="foot" style="--d: calc(var(--g5) + 0.5s)">
+            <span id="user"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      (() => {
+        const $ = (id) => document.getElementById(id);
+        const q = new URLSearchParams(location.search),
+          card = $("card"),
+          cam = $("cam");
+        const D = window.DANE || {},
+          PW = D.powiedzonka || {};
+        const esc = (s) =>
+          String(s == null ? "" : s).replace(
+            /[&<>"]/g,
+            (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
+          );
+
+        // Zestawy kolorów: 1-4 ciemne (czarne tło i neon), 5-6 jaskrawe (neonowe tło i czarny korpus). Domyślnie 6.
+        const NEON = {
+          1: "#D6FF2E",
+          2: "#FF4FA3",
+          3: "#FF6A2B",
+          4: "#3FE0FF",
+          5: "#FFD60A",
+          6: "#FF5FA8",
+        };
+        const p = NEON[+q.get("p")] ? +q.get("p") : 6,
+          neon = NEON[p];
+        const vars =
+          p >= 5
+            ? {
+                bg: neon,
+                fg: "#0A0A0A",
+                acc: "#0A0A0A",
+                ink: neon,
+                muted: "rgba(0,0,0,.72)",
+                line: "rgba(0,0,0,.22)",
+                shade: "rgba(0,0,0,.42)",
+              }
+            : { acc: neon, shade: "color-mix(in srgb, " + neon + " 34%, transparent)" };
+        for (const k in vars) card.style.setProperty("--" + k, vars[k]);
+
+        // Oś czasu (sekundy): g1 maszyna, pull dźwignia, spin bęben, land wygrana, g4 dowody, g5 pokrewne i stopka
+        const K = q.has("k") ? +q.get("k") || 0 : 1;
+        const TL = {
+          0: { g1: 0, pull: 1.0, spin: 1.25, land: 4.2, g4: 4.7, g5: 5.75 },
+          1: { g1: 0, pull: 1.0, spin: 1.25, land: 4.2, g4: 5.1, g5: 6.1 },
+        };
+        const T = TL[K] || TL[0];
+        ["g1", "pull", "land", "g4", "g5"].forEach((k) =>
+          card.style.setProperty("--" + k, T[k] + "s"),
+        );
+
+        const rok = D.rok || "";
+        $("year").textContent = "#" + rok;
+        $("user").textContent = D.uzytkownik || "";
+
+        // Liczby: przecinek dziesiętny, odstęp tysięcy dopiero od 10 000 (3004 bez odstępu)
+        const NB = "\u00a0";
+        const fmt = (v, dec) => {
+          const [a, b] = (+v || 0).toFixed(dec || 0).split(".");
+          const i = a.length > 4 ? a.replace(/\B(?=(\d{3})+$)/g, NB) : a;
+          return i + (b && +b ? "," + b : "");
+        };
+        const up = (s) => String(s || "").toLocaleUpperCase("pl");
+
+        // BĘBEN: wynik + nazwy, które przelatują (pokrewne najpierw, więc pokrewny typ mija okno tuż przed wynikiem)
+        const typ = PW.typ || {};
+        const wynik = up(typ.nazwa || "Konkretny");
+        const pokrewne = (typ.pokrewne || []).filter(Boolean);
+        // nazwy typów z reguły układu; „Szczery do bólu” ma na kartach nazwę „Bez ogródek”
+        const TYPY = ["Bez ogródek", "Śledczy", "Poganiacz", "Dżentelmen", "Konkretny"];
+        const inne = [];
+        [...pokrewne, ...TYPY].forEach((n) => {
+          const u = up(n);
+          if (u !== wynik && !inne.includes(u)) inne.push(u);
+        });
+        // komórki: [zapas nad wynikiem, wynik, inne ×3]; wynik stoi w oknie, gdy pasek przesunięty o 1 komórkę
+        const seq = [inne[inne.length - 1] || wynik, wynik];
+        for (let r = 0; r < 3; r++) inne.forEach((n) => seq.push(n));
+        $("strip").innerHTML = seq
+          .map(
+            (n, i) =>
+              '<div class="cell' + (i === 1 ? " win" : "") + '"><b class="h">' + esc(n) + "</b></div>",
+          )
+          .join("");
+
+        // DOWODY: przekleństwo (tylko gdy są), pytania, zwrot nr 1
+        const rows = [];
+        const prz = (PW.przeklenstwa || [])[0];
+        if ((+PW.K || 0) > 0 && prz && PW.typ && PW.typ.co_ktore_przeklenstwo)
+          rows.push(
+            '<span><span class="chip">' +
+              esc(prz.tekst) +
+              '</span>: co <b class="h n">' +
+              fmt(PW.typ.co_ktore_przeklenstwo) +
+              ".</b> polecenie</span>",
+          );
+        if (PW.pytania_procent != null) {
+          const pp = +PW.pytania_procent,
+            dec = Math.round(pp * 10) % 10 ? 1 : 0;
+          rows.push(
+            '<span><b class="h n" data-n="' +
+              pp +
+              '" data-dec="' +
+              dec +
+              '" data-suf="%">' +
+              fmt(pp, dec) +
+              "%</b> poleceń to pytania</span>",
+          );
+        }
+        const z1 = (PW.zwroty || [])[0];
+        if (z1)
+          rows.push(
+            '<span><span class="w">„' +
+              esc(z1.tekst) +
+              '”</span> <b class="h n" data-n="' +
+              +z1.liczba +
+              '">' +
+              fmt(z1.liczba) +
+              "</b> " +
+              (+z1.liczba === 1 ? "raz" : "razy") +
+              "</span>",
+          );
+        $("proofs").innerHTML = rows
+          .map((r, i) => '<div class="pr" style="--d:' + (i * 0.3).toFixed(2) + 's">' + r + "</div>")
+          .join("");
+
+        // POKREWNE TYPY
+        let wi = 0;
+        const wd = (s) =>
+          String(s)
+            .split(" ")
+            .map((x) => '<span class="w" style="--i:' + wi++ + '">' + esc(x) + "</span>")
+            .join(" ");
+        $("rel").innerHTML = pokrewne.length
+          ? '<span class="lab">' + wd("Pokrewne typy:") + "</span>" + NB + "<b>" + wd(pokrewne.join(", ")) + "</b>"
+          : "";
+
+        // UKŁAD: napisy na bębnie dopasowane do okna, wiersze dowodów i pokrewne w jednej linii
+        const reel = $("reel"),
+          strip = $("strip");
+        let CH = 470;
+        function layout() {
+          CH = reel.clientHeight;
+          card.style.setProperty("--ch", CH + "px");
+          [...strip.querySelectorAll(".cell b")].forEach((b) => {
+            const cell = b.parentNode,
+              wmax = cell.clientWidth - 60;
+            let fs = 230;
+            b.style.fontSize = fs + "px";
+            while (fs > 60 && (b.scrollWidth > wmax || b.offsetHeight > CH - 70))
+              b.style.fontSize = (fs -= 4) + "px";
+          });
+          strip.style.transform = "translateY(" + -CH + "px)";
+          // dowody: 60 px, mniej tylko gdy wiersz nie mieści się w szerokości (próg 40 px)
+          [...document.querySelectorAll(".pr")].forEach((r) => {
+            let fs = 60;
+            r.style.fontSize = fs + "px";
+            const inner = r.firstElementChild;
+            while (fs > 40 && inner.scrollWidth > r.clientWidth - 144)
+              r.style.fontSize = (fs -= 2) + "px";
+          });
+          const rel = $("rel");
+          let fr = 50;
+          rel.style.fontSize = fr + "px";
+          while (fr > 36 && rel.scrollWidth > rel.clientWidth) rel.style.fontSize = (fr -= 2) + "px";
+        }
+        layout();
+        if (document.fonts) document.fonts.ready.then(layout);
+
+        // LICZNIKI w dowodach: od zera do wartości, gdy wiersz wjeżdża (zegar strony, zwalnia się razem z nagraniem)
+        let run = 0;
+        function counters() {
+          const id = ++run,
+            t0 = performance.now();
+          const list = [...document.querySelectorAll(".pr .n[data-n]")].map((e) => ({
+            e,
+            to: +e.dataset.n,
+            dec: +(e.dataset.dec || 0),
+            suf: e.dataset.suf || "",
+            start: (T.g4 + parseFloat(e.closest(".pr").style.getPropertyValue("--d")) + 0.12) * 1000,
+            dur: 900,
+          }));
+          list.forEach((c) => (c.e.textContent = fmt(0, c.dec) + c.suf));
+          (function frame(now) {
+            if (id !== run) return;
+            let busy = false;
+            for (const c of list) {
+              const pr = Math.max(0, Math.min(1, (now - t0 - c.start) / c.dur));
+              const v = c.to * (1 - Math.pow(1 - pr, 3));
+              c.e.textContent = (pr < 1 ? fmt(v, c.dec) : fmt(c.to, c.dec)) + c.suf;
+              if (pr < 1) busy = true;
+            }
+            if (busy) requestAnimationFrame(frame);
+          })(t0);
+        }
+
+        // BĘBEN w ruchu: pasek leci w dół (nazwy spadają z góry), zwalnia, przestrzeliwuje i staje na wyniku
+        let running = [];
+        function spin() {
+          const n = seq.length,
+            from = -(n - 1) * CH,
+            to = -CH,
+            dur = (T.land - T.spin) * 1000;
+          running.push(
+            strip.animate(
+              [
+                { transform: "translateY(" + from + "px)", offset: 0, easing: "cubic-bezier(.32,.3,.3,1)" },
+                { transform: "translateY(" + (to + 46) + "px)", offset: 0.9, easing: "ease-in-out" },
+                { transform: "translateY(" + (to - 14) + "px)", offset: 0.96, easing: "ease-in-out" },
+                { transform: "translateY(" + to + "px)", offset: 1 },
+              ],
+              { duration: dur, delay: T.spin * 1000, fill: "both" },
+            ),
+            strip.animate(
+              [
+                { filter: "blur(10px)", offset: 0 },
+                { filter: "blur(9px)", offset: 0.3 },
+                { filter: "blur(0px)", offset: 0.62 },
+                { filter: "blur(0px)", offset: 1 },
+              ],
+              { duration: dur, delay: T.spin * 1000, fill: "both" },
+            ),
+          );
+        }
+
+        /* KAMERA. shot(x, y, zoom, obrót): punkt (x, y) karty na środku kadru. */
+        const shot = (x, y, z, r = 0) =>
+          `translate(540px,960px) rotate(${r}deg) scale(${z}) translate(${-x}px,${-y}px)`;
+        const FULL = shot(540, 960, 1, 0);
+        const box = (el) => {
+          let x = 0,
+            y = 0,
+            e = el;
+          while (e && e !== cam) {
+            x += e.offsetLeft;
+            y += e.offsetTop;
+            e = e.offsetParent;
+          }
+          return { x, y, w: el.offsetWidth, h: el.offsetHeight };
+        };
+        const EO = "cubic-bezier(.2,.8,.2,1)",
+          IO = "cubic-bezier(.6,0,.4,1)",
+          BACK = "cubic-bezier(.3,1.4,.5,1)",
+          LIN = "linear";
+        const cy = (y, z) => Math.max(960 / z, Math.min(1920 - 960 / z, y));
+        function path() {
+          const m = box($("machine")),
+            r = box(reel);
+          // maszyna z dźwignią w kadrze
+          const mx = (m.x + 1020) / 2,
+            my = m.y + m.h / 2,
+            z0 = Math.min(1.12, 1040 / (1020 - m.x));
+          const rx = r.x + r.w / 2,
+            ry = r.y + r.h / 2,
+            zA = Math.min(1.28, 1000 / r.w);
+          const L = T.land;
+          return [
+            [0, shot(mx, cy(my, z0), z0, -2), EO],
+            [1.1, shot(mx, cy(my, z0), z0, 0), LIN],
+            [1.6, shot(rx, cy(ry, zA), zA, 0), IO],
+            [L - 0.05, shot(rx, cy(ry, zA * 1.05), zA * 1.05, 0.5), LIN],
+            [L + 0.08, shot(rx, cy(ry, zA * 1.12), zA * 1.12, -1.4), EO],
+            [L + 0.45, shot(rx, cy(ry, zA * 1.1), zA * 1.1, -1), LIN],
+            [T.g4 - 0.05, FULL, BACK],
+          ];
+        }
+
+        card.addEventListener("play", () => {
+          running.forEach((a) => a.cancel());
+          running = [];
+          spin();
+          counters();
+          if (K === 1) {
+            const pth = path(),
+              total = pth[pth.length - 1][0];
+            running.push(
+              cam.animate(
+                pth.map(([t, tr, e]) => ({ transform: tr, offset: t / total, easing: e })),
+                { duration: total * 1000, fill: "both" },
+              ),
+            );
+          }
+        });
+      })();
+    </script>
+    <script src="base.js"></script>
+  </body>
+</html>

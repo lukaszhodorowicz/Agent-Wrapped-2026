@@ -1,0 +1,2076 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AI Wrapped: seria</title>
+    <script>
+      (function () {
+        var d = new URLSearchParams(location.search).get("d");
+        document.write(
+          '<script src="' + (d ? "dane-" + d : "dane") + '.js"><\/script>',
+        );
+      })();
+    </script>
+    <link rel="stylesheet" href="fonts.css" />
+    <link rel="stylesheet" href="base.css" />
+    <style>
+      /* KARTA SERIA. Wzór „limonka z pazurem” (D-2026-12-19-02, -03), karta kalendarza pazur-dni.html,
+   seria jako kalendarz 3D (D-2026-12-18-07). Dane: window.DANE.kalendarz i DANE.teksty.seria (references/dane-kart.md).
+   Na karcie tylko teksty z DANE i podpisy potrzebne do zrozumienia liczb (D-2026-12-19-53).
+   Adres:
+     ?p=1..6  zestaw kolorów (domyślnie 1, limonka; 5-6 jaskrawe odwrócone),
+     ?k=0..1  prowadzenie kamery (domyślnie 1),
+     ?d=nazwa plik danych dane-<nazwa>.js,
+     ?static  gotowy kadr bez animacji,
+     ?at=S    nieruchoma klatka z sekundy S (do sprawdzania; liczniki wtedy stoją na zerze).
+   ?t nie ma tu wariantów: nagłówek Serii przychodzi z danych jako jeden wybrany.
+
+   KADR KOŃCOWY (?static i koniec każdego prowadzenia): pasek górny, nagłówek z danych (etykieta, wolna linia,
+   tytuł), panel z liczbą dni z agentem i kapsułą z pierwszym dniem, legenda natężenia, kalendarz 12 rzędów
+   (kropka = dzień bez agenta, blok = dni z rzędu, odcień = poziom poleceń dziennie z DANE.kalendarz.progi,
+   obwódka = najdłuższa passa, przy passie przez wiele miesięcy jedna obwódka wokół całej, plakietka = liczba
+   dni bloku, tabliczka z tekstem urlopu z danych, trójkąty: ▲ najlepszy, ▼ najsłabszy dzień), trzy liczby
+   (passa, najlepszy, najsłabszy; kolumna z null znika, reszta się rozkłada), stopka z nazwą użytkownika.
+   Dni po do_dnia zostają puste.
+
+   k=1 PRZELOT 3D (domyślne). Kalendarz leży w przestrzeni, z każdego dnia rośnie słupek (wysokość ~ liczba
+   poleceń do potęgi 0,6, czyli między pierwiastkiem a liniową: widać i 3, i 1588; kolor = poziom natężenia).
+   Kamera to własny rzut perspektywiczny na płótnie. Podpis ujęcia stoi w kadrze ekranu 0,3 s na słowo + 1 s
+   (co najmniej 2,5 s) od chwili, gdy dojedzie; wjeżdża, gdy kamera rusza do jego miejsca:
+     wejście     początek roku, kamera sunie wzdłuż stycznia do pierwszego dnia z agentem, pierwsze trzy
+                 tygodnie wyskakują słupek po słupku,
+     passa       odlot w górę, reszta roku wyrasta falą, kamera jedzie wzdłuż najdłuższej passy,
+                 przez jej słupki przebiega fala światła,
+     urlop       zostaje tylko rząd urlopu (reszta kładzie się płasko jak kalendarz), kamera nisko nad dołkiem,
+                 przerywana obwódka na ziemi,
+     najlepszy   zostaje rząd rekordu, najazd na wieżę i kamera zadziera głowę, poświata na szczycie,
+     najsłabszy  zostaje rząd najsłabszego dnia, zjazd do najniższego słupka, pulsujący pierścień na ziemi.
+   Ujęcie bez danych (null) wypada, kamera jedzie dalej. Pozycje ujęć liczone z indeksów dni w danych.
+   Potem słupki opadają, kamera wznosi się do widoku z góry, który pokrywa się co do piksela z kalendarzem
+   karty, i karta składa się z pazurem: bloki wyskakują jak popcorn, panel spada i odbija, licznik
+   przestrzeliwuje, nagłówek wchodzi, tabliczka się buja, trzy liczby wpadają z hukiem i trzęsą kartą.
+   k=0 BEZ KAMERY: wejście ze wzoru na płaskim kalendarzu, potem te same podpisy po kolei na dole karty
+   (miejsce trzech liczb), pierścień wskazuje w kalendarzu dzień, o którym mówi podpis; na końcu trzy liczby
+   i stopka. Oś czasu liczy się z liczby słów podpisów (window.__seria pokazuje okna podpisów). */
+      .card {
+        --bg: #0a0a0a;
+        --fg: #fff;
+        --acc: #d6ff2e;
+        --ink: #0a0a0a;
+        --muted: rgba(255, 255, 255, 0.56);
+        --line: rgba(255, 255, 255, 0.15);
+        --dot: rgba(255, 255, 255, 0.26);
+        --dot0: rgba(255, 255, 255, 0.14);
+        --halo: #fff;
+        --btnfg: #fff;
+        --capbg: rgba(10, 10, 10, 0.94);
+        --l1: color-mix(in srgb, var(--acc) 28%, var(--bg));
+        --l2: color-mix(in srgb, var(--acc) 60%, var(--bg));
+        --g1: 0s;
+        --g2: 1.3s;
+        --g4: 3.3s;
+        --gl: 0s;
+        --gh: 0.35s;
+        --gm: 1s;
+        --tl: 1.2s;
+        --th: 3.1s;
+        --tn: 3.5s;
+        --tk: 3.3s;
+        --tf: 4.3s;
+        color: var(--fg);
+      }
+      .cam {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1080px;
+        height: 1920px;
+        transform-origin: 0 0;
+      }
+      #gl {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1080px;
+        height: 1920px;
+        display: none;
+      }
+      .ln.s {
+        top: 1470px;
+        bottom: 114px;
+      }
+      .card.go .ln.v {
+        animation-delay: var(--gl);
+      }
+      .card.go .ln.h {
+        animation-delay: calc(var(--gl) + 0.1s);
+      }
+      .foot span:last-child {
+        color: var(--fg);
+        font-weight: 600;
+      }
+
+      /* Trzęsienie całej karty: raz, gdy trzy liczby wpadają z hukiem */
+      .card.go {
+        animation: shake 0.3s linear calc(var(--g4) + 0.25s);
+      }
+      @keyframes shake {
+        0%,
+        100% {
+          translate: 0 0;
+          rotate: 0deg;
+        }
+        15% {
+          translate: -12px 7px;
+          rotate: -0.7deg;
+        }
+        35% {
+          translate: 10px -6px;
+          rotate: 0.6deg;
+        }
+        55% {
+          translate: -7px 4px;
+          rotate: -0.3deg;
+        }
+        75% {
+          translate: 4px -2px;
+        }
+      }
+
+      /* NAGŁÓWEK z danych: etykieta, wolna linia, tytuł (wyróżniony) */
+      .hdr {
+        position: absolute;
+        left: 72px;
+        right: 72px;
+        top: 126px;
+        height: 204px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+      }
+      .hdr .lb {
+        font-size: 34px;
+        line-height: 1.2;
+        font-weight: 600;
+        opacity: 0.8;
+      }
+      .hdr .tl {
+        font-size: 60px;
+        line-height: 1.06;
+        color: var(--acc);
+        text-wrap: balance;
+      }
+      .hdr .tx {
+        font-size: 32px;
+        line-height: 1.25;
+        text-wrap: pretty;
+      }
+      .hdr > * + * {
+        margin-top: var(--hgap, 33px);
+      }
+      .go .hdr > * {
+        animation: in 0.6s cubic-bezier(0.2, 0.8, 0.2, 1)
+          calc(var(--gh) + var(--d, 0s)) both;
+      }
+      .go .hdr .tl {
+        animation: pop 0.6s cubic-bezier(0.3, 1.5, 0.5, 1)
+          calc(var(--gh) + var(--d, 0s)) both;
+        transform-origin: 0 50%;
+      }
+
+      /* PANEL: spada z góry, ugina się i odbija */
+      .panel {
+        top: 330px;
+        height: 360px;
+        padding: 36px 52px;
+        transform-origin: 50% 100%;
+      }
+      .go .panel {
+        animation: drop 0.95s linear calc(var(--g1) + 0.15s) both;
+      }
+      @keyframes drop {
+        0% {
+          transform: translateY(-760px) rotate(-7deg);
+        }
+        45% {
+          transform: translateY(0) rotate(0) scale(1.05, 0.88);
+        }
+        60% {
+          transform: translateY(-46px) rotate(1.6deg) scale(0.97, 1.05);
+        }
+        76% {
+          transform: translateY(0) scale(1.03, 0.95);
+        }
+        88% {
+          transform: translateY(-10px) scale(0.99, 1.01);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      .badge {
+        right: 34px;
+        top: 34px;
+      }
+      .go .badge {
+        animation: coin 1s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--g1) + 0.7s)
+          both;
+      }
+      @keyframes coin {
+        from {
+          transform: rotateY(900deg) scale(0.2);
+        }
+      }
+      .num {
+        display: flex;
+        align-items: flex-end;
+        gap: 26px;
+        margin-top: 45px;
+      }
+      .num b {
+        font-size: 230px;
+        line-height: 0.86;
+        letter-spacing: -0.03em;
+        white-space: nowrap;
+      }
+      .go .num b {
+        animation: glitch 4.8s steps(1) calc(var(--g4) + 1.5s) infinite;
+      }
+      @keyframes glitch {
+        0%,
+        92%,
+        100% {
+          translate: 0;
+          text-shadow: none;
+        }
+        93% {
+          translate: -9px;
+          text-shadow: 12px 0 0 #fff;
+        }
+        95% {
+          translate: 7px;
+          text-shadow: -12px 0 0 #fff;
+        }
+        97% {
+          translate: -3px;
+          text-shadow: none;
+        }
+      }
+      .num p {
+        font-size: 48px;
+        line-height: 1.02;
+        padding-bottom: 18px;
+      }
+      .panel .btn {
+        position: absolute;
+        left: 52px;
+        bottom: 34px;
+        color: var(--btnfg);
+      }
+      .go .panel .btn {
+        animation: skid 0.6s linear calc(var(--g1) + 1.25s) both;
+      }
+      @keyframes skid {
+        0% {
+          transform: translateX(-640px) skewX(-24deg);
+        }
+        62% {
+          transform: translateX(22px) skewX(10deg);
+        }
+        82% {
+          transform: translateX(-8px) skewX(-4deg);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      .go .btn i {
+        animation: spin 0.7s cubic-bezier(0.2, 0.8, 0.2, 1)
+          calc(var(--g1) + 1.7s) both;
+      }
+      @keyframes spin {
+        from {
+          transform: rotate(-540deg);
+        }
+      }
+
+      /* LEGENDA natężenia */
+      .mh {
+        position: absolute;
+        top: 708px;
+        left: 72px;
+        right: 72px;
+        height: 36px;
+        display: flex;
+        align-items: center;
+        font-size: 22px;
+        color: var(--muted);
+        white-space: nowrap;
+      }
+      .k {
+        width: 20px;
+        height: 20px;
+        border-radius: 5px;
+        margin: 0 9px 0 18px;
+      }
+      .mh em {
+        font-style: normal;
+        margin-left: auto;
+      }
+
+      /* KALENDARZ: dni z rzędu zlewają się w blok, odcień = poziom poleceń dziennie */
+      .mx {
+        position: absolute;
+        left: 72px;
+        top: 754px;
+        width: 936px;
+      }
+      .row {
+        position: relative;
+        height: 56px;
+      }
+      .row label {
+        position: absolute;
+        left: 0;
+        top: 0;
+        line-height: 36px;
+        font-size: 20px;
+        color: var(--muted);
+      }
+      .go .row label {
+        animation: fadein 0.3s ease var(--tl) both;
+      }
+      .cells {
+        position: absolute;
+        left: 68px;
+        top: 0;
+        width: 868px;
+        height: 36px;
+      }
+      .dot {
+        position: absolute;
+        top: 15px;
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--dot);
+      }
+      .go .dot {
+        animation: fadein 0.3s ease var(--t) both;
+      }
+      @keyframes fadein {
+        from {
+          opacity: 0;
+        }
+      }
+      .run {
+        position: absolute;
+        top: 0;
+        height: 36px;
+        border-radius: 9px;
+        overflow: hidden;
+        display: flex;
+      }
+      .run i {
+        flex: none;
+        height: 100%;
+      }
+      .run b {
+        position: absolute;
+        left: 5px;
+        top: 5px;
+        height: 26px;
+        min-width: 26px;
+        padding: 0 6px;
+        border-radius: 7px;
+        background: var(--acc);
+        color: var(--ink);
+        line-height: 26px;
+        font-size: 18px;
+        text-align: center;
+      }
+      .run.best b {
+        font-size: 22px;
+      }
+      .go .run {
+        animation: popb 0.34s linear var(--t) both;
+      }
+      .go .run.best {
+        animation:
+          popb 0.34s linear var(--t) both,
+          flex 0.42s ease-in-out var(--tx, 999s) 2;
+      }
+      @keyframes popb {
+        0% {
+          transform: scale(0) rotate(var(--r));
+        }
+        60% {
+          transform: scale(1.22) rotate(calc(var(--r) * -0.35));
+        }
+        80% {
+          transform: scale(0.94);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      @keyframes flex {
+        50% {
+          transform: scaleY(1.55);
+        }
+      }
+      .halo {
+        position: absolute;
+        top: -7px;
+        height: 50px;
+        border: 2px solid var(--halo);
+        border-radius: 15px;
+        pointer-events: none;
+      }
+      /* passa przez wiele miesięcy: jedna obwódka wokół całej passy zamiast pasków w każdym rzędzie */
+      .halo2 {
+        position: absolute;
+        left: 68px;
+        top: 0;
+        overflow: visible;
+        pointer-events: none;
+        z-index: 2;
+      }
+      .halo2 path {
+        fill: none;
+        stroke: var(--halo);
+        stroke-width: 2px;
+      }
+      .go .halo,
+      .go .halo2 {
+        animation:
+          halo 0.5s ease var(--th) both,
+          pulse 2.6s ease-in-out calc(var(--th) + 1.5s) infinite alternate;
+      }
+      @keyframes halo {
+        from {
+          opacity: 0;
+          transform: scale(1.06);
+        }
+      }
+      @keyframes pulse {
+        to {
+          opacity: 0.3;
+        }
+      }
+      /* trójkąty: ▲ nad najlepszym dniem, ▼ pod najsłabszym (te same znaki stoją przy liczbach na dole) */
+      .mk {
+        display: inline-block;
+        width: 0;
+        height: 0;
+        border-left: 9px solid transparent;
+        border-right: 9px solid transparent;
+      }
+      .mk.up {
+        border-bottom: 14px solid var(--acc);
+      }
+      .mk.dn {
+        border-top: 14px solid var(--acc);
+      }
+      .cells .mk {
+        position: absolute;
+        z-index: 3;
+      }
+      .go .cells .mk {
+        animation: pop 0.6s cubic-bezier(0.3, 1.5, 0.5, 1) var(--tk) both;
+      }
+      /* urlop bez tekstu w danych: przerywana obwódka */
+      .uo {
+        position: absolute;
+        top: -6px;
+        height: 48px;
+        border: 2px dashed var(--fg);
+        border-radius: 12px;
+        z-index: 3;
+      }
+      .go .uo {
+        animation: fadein 0.4s ease var(--tn) both;
+      }
+      /* Tabliczka z tekstem urlopu: spada w urlop i buja się */
+      .note {
+        position: absolute;
+        top: -9px;
+        z-index: 4;
+        background: var(--acc);
+        color: var(--ink);
+        padding: 7px 16px 9px;
+        font-size: 27px;
+        line-height: 1.1;
+        white-space: nowrap;
+        transform: rotate(-3deg);
+        transform-origin: 8% 0;
+        box-shadow: 5px 5px 0 var(--fg);
+      }
+      .go .note {
+        animation: swing 0.9s linear var(--tn) both;
+      }
+      @keyframes swing {
+        0% {
+          opacity: 0;
+          transform: translateY(-90px) rotate(-38deg);
+        }
+        28% {
+          opacity: 1;
+          transform: rotate(12deg);
+        }
+        48% {
+          transform: rotate(-11deg);
+        }
+        66% {
+          transform: rotate(4deg);
+        }
+        84% {
+          transform: rotate(-5deg);
+        }
+        100% {
+          transform: rotate(-3deg);
+        }
+      }
+      /* k=0: pierścień wskazuje w kalendarzu miejsce, o którym mówi podpis */
+      .spot {
+        position: absolute;
+        z-index: 5;
+        border: 4px solid var(--fg);
+        border-radius: 14px;
+        opacity: 0;
+        pointer-events: none;
+        box-shadow: 0 0 0 4px var(--bg);
+      }
+
+      /* TRZY LICZBY: wpadają z hukiem, jedna po drugiej */
+      .stats {
+        top: 1470px;
+        height: 336px;
+      }
+      .st b {
+        font-size: 140px;
+        letter-spacing: -0.03em;
+        white-space: nowrap;
+        transform-origin: 20% 60%;
+      }
+      .st > span {
+        color: var(--fg);
+        opacity: 0.88;
+      }
+      .st .mk {
+        margin-right: 9px;
+        vertical-align: 1px;
+      }
+      .go .st b {
+        animation: bam 0.5s linear calc(var(--g4) + var(--d)) both;
+      }
+      .go .st > span {
+        animation: in 0.5s cubic-bezier(0.2, 0.8, 0.2, 1)
+          calc(var(--g4) + var(--d) + 0.12s) both;
+      }
+      @keyframes bam {
+        0% {
+          opacity: 0;
+          transform: scale(2.6) rotate(-10deg);
+        }
+        55% {
+          opacity: 1;
+          transform: scale(0.9) rotate(3deg);
+        }
+        78% {
+          transform: scale(1.06) rotate(-1deg);
+        }
+        100% {
+          transform: none;
+        }
+      }
+
+      /* PODPISY UJĘĆ: stoją w kadrze ekranu (nie lecą z kamerą), wjeżdżają jak powiadomienie z gry */
+      .caps {
+        position: absolute;
+        inset: 0;
+        z-index: 20;
+        pointer-events: none;
+      }
+      .cap {
+        position: absolute;
+        left: 56px;
+        right: 56px;
+        bottom: 84px;
+        padding: 40px 46px 50px;
+        border-radius: 40px;
+        border: 3px solid var(--acc);
+        background: var(--capbg);
+        color: var(--fg);
+        visibility: hidden;
+      }
+      .go .cap {
+        visibility: visible;
+        animation:
+          capin 0.25s linear var(--ci) both,
+          capout 0.2s cubic-bezier(0.6, 0, 0.9, 0.4) var(--co) forwards;
+      }
+      @keyframes capin {
+        0% {
+          opacity: 0;
+          transform: translateX(1100px) skewX(-18deg);
+        }
+        55% {
+          opacity: 1;
+          transform: translateX(-30px) skewX(6deg);
+        }
+        78% {
+          transform: translateX(10px) skewX(-2deg);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      @keyframes capout {
+        to {
+          opacity: 0;
+          transform: translateX(-1100px) skewX(14deg);
+        }
+      }
+      .cap .ct {
+        font-size: 60px;
+        line-height: 1.24;
+        text-wrap: balance;
+      }
+      .cap .cx {
+        margin-top: var(--cgap, 44px);
+        font-size: 50px;
+        line-height: 1.26;
+        font-weight: 500;
+        text-wrap: pretty;
+      }
+      /* tytuł podpisu: zakreślenie w kolorze karty, potem błysk (jak nazwa osiągnięcia na karcie tokenów) */
+      .tt {
+        font-family: "Bricolage Grotesque", "Arial Black", Arial, sans-serif;
+        font-weight: 700;
+        letter-spacing: -0.012em;
+        color: var(--ink);
+        padding: 0 0.16em;
+        border-radius: 0.16em;
+        -webkit-box-decoration-break: clone;
+        box-decoration-break: clone;
+        background-color: var(--acc);
+        background-image: linear-gradient(
+          105deg,
+          transparent 35%,
+          rgba(255, 255, 255, 0.75) 50%,
+          transparent 65%
+        );
+        background-size: 300% 100%;
+        background-position: 100% 0;
+        background-repeat: no-repeat;
+      }
+      .go .cap .tt {
+        animation:
+          mark 0.45s cubic-bezier(0.6, 0, 0.3, 1) calc(var(--ci) + 0.12s) both,
+          shine 0.8s ease-in-out calc(var(--ci) + 0.5s) both;
+      }
+      @keyframes mark {
+        0% {
+          opacity: 0;
+          color: var(--fg);
+          background-color: transparent;
+        }
+        25% {
+          opacity: 1;
+        }
+        60% {
+          color: var(--ink);
+          background-color: var(--acc);
+          box-shadow: 0 0 0 10px color-mix(in srgb, var(--acc) 40%, transparent);
+        }
+        100% {
+          box-shadow: none;
+        }
+      }
+      @keyframes shine {
+        from {
+          background-position: 100% 0;
+        }
+        to {
+          background-position: 0 0;
+        }
+      }
+      /* pasek czasu podpisu: dobiega do końca, gdy podpis ma zejść */
+      .cbar {
+        position: absolute;
+        left: 46px;
+        right: 46px;
+        bottom: 22px;
+        height: 6px;
+        border-radius: 3px;
+        background: var(--line);
+        overflow: hidden;
+      }
+      .cbar::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: var(--acc);
+        transform-origin: 0 50%;
+        transform: scaleX(0);
+      }
+      .go .cbar::after {
+        animation: fill var(--cr) linear calc(var(--ci) + 0.25s) both;
+      }
+      @keyframes fill {
+        from {
+          transform: scaleX(0);
+        }
+        to {
+          transform: scaleX(1);
+        }
+      }
+
+      .none {
+        position: absolute;
+        left: 72px;
+        right: 72px;
+        top: 760px;
+        font-size: 54px;
+        line-height: 1.15;
+      }
+      .dot.pre {
+        background: var(--dot0);
+      }
+      /* 1: znacznik najlepszego i najsłabszego dnia w komórce tego dnia, z jasną obwódką komórki */
+      .mko {
+        position: absolute;
+        top: -3px;
+        width: 30px;
+        height: 42px;
+        border: 2px solid var(--fg);
+        border-radius: 8px;
+        z-index: 3;
+        pointer-events: none;
+      }
+      .go .mko {
+        animation: pop 0.6s cubic-bezier(0.3, 1.5, 0.5, 1) var(--tk) both;
+      }
+      /* 2: urlop: przerywana obwódka dokładnie wokół dni urlopu, tabliczka nad nimi ze strzałką */
+      .uo {
+        top: -5px;
+        height: 46px;
+      }
+      .note.ur {
+        font-size: 23px;
+        padding: 4px 12px 6px;
+        box-shadow: 4px 4px 0 var(--fg);
+      }
+      .note.ur::after {
+        content: "";
+        position: absolute;
+        left: var(--px, 20px);
+        bottom: -10px;
+        border-left: 8px solid transparent;
+        border-right: 8px solid transparent;
+        border-top: 10px solid var(--acc);
+      }
+      .note.ur.lewo::after,
+      .note.ur.prawo::after {
+        top: calc(50% - 8px);
+        bottom: auto;
+        border-top: 8px solid transparent;
+        border-bottom: 8px solid transparent;
+      }
+      .note.ur.lewo::after {
+        left: auto;
+        right: -10px;
+        border-left: 10px solid var(--acc);
+        border-right: 0;
+      }
+      .note.ur.prawo::after {
+        left: -10px;
+        border-right: 10px solid var(--acc);
+        border-left: 0;
+      }
+      .note.ur.na {
+        transform-origin: 50% 0;
+      }
+      .note.ur.na::after {
+        display: none;
+      }
+      .note.ur.pod::after {
+        bottom: auto;
+        top: -10px;
+        border-top: 0;
+        border-bottom: 10px solid var(--acc);
+      }
+      /* 8: w treści podpisu każde zdanie od nowej linii */
+      .cap .cx .zd {
+        display: block;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <div
+        class="card"
+        id="card"
+        title="Kliknij albo naciśnij R, żeby odtworzyć animację od początku"
+      >
+        <div class="cam" id="cam">
+          <canvas id="gl"></canvas>
+          <i class="ln v" style="left: 48px"></i
+          ><i class="ln v" style="left: 1031px"></i>
+          <i class="ln h" style="top: 126px"></i
+          ><i class="ln h" style="top: 1470px"></i
+          ><i class="ln h" style="top: 1806px"></i>
+          <div id="seps"></div>
+
+          <div class="top in" style="--d: 0.05s">
+            <b class="h"><i data-mark></i>AI Wrapped</b><span id="year"></span>
+          </div>
+
+          <div class="hdr" id="hdr"></div>
+
+          <div class="panel" id="panel">
+            <div class="badge"><i data-mark></i></div>
+            <div class="num">
+              <b class="h" id="nActive" data-dur="1500" data-over="1.3"></b>
+              <p class="h" id="nLabel"></p>
+            </div>
+            <div class="btn" id="btn">
+              <span id="firstTxt"></span><i><i data-arrow></i></i>
+            </div>
+          </div>
+
+          <div class="mh in" id="mh" style="--d: var(--gm)"></div>
+          <div class="mx" id="mx"></div>
+
+          <div class="stats" id="stats"></div>
+
+          <div class="foot in" style="--d: var(--tf)">
+            <span id="user"></span>
+          </div>
+        </div>
+        <div class="caps" id="caps"></div>
+      </div>
+    </div>
+
+    <script>
+      (() => {
+        const $ = (id) => document.getElementById(id);
+        const q = new URLSearchParams(location.search),
+          card = $("card");
+        const D = window.DANE || {},
+          KAL = D.kalendarz || null,
+          TS = (D.teksty && D.teksty.seria) || {};
+        const esc = (s) =>
+          String(s == null ? "" : s).replace(
+            /[&<>"]/g,
+            (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
+          );
+        const STATIC = q.has("static");
+        const AT = q.has("at") ? +q.get("at") : null;
+
+        // KOLORY: 1-4 ciemne (czarne tło i neon), 5-6 jaskrawe (neonowe tło i czarny panel). Domyślnie 1.
+        const NEON = { 1: "#D6FF2E", 2: "#FF4FA3", 3: "#FF6A2B", 4: "#3FE0FF", 5: "#FFD60A", 6: "#FF5FA8" };
+        const p = NEON[+q.get("p")] ? +q.get("p") : 1,
+          neon = NEON[p],
+          bright = p >= 5;
+        const vars = bright
+          ? {
+              bg: neon,
+              fg: "#0A0A0A",
+              acc: "#0A0A0A",
+              ink: neon,
+              muted: "rgba(0,0,0,.66)",
+              line: "rgba(0,0,0,.22)",
+              dot: "rgba(0,0,0,.32)",
+              dot0: "rgba(0,0,0,.16)",
+              halo: "#0A0A0A",
+              btnfg: "#0A0A0A",
+              capbg: neon,
+              l1: "color-mix(in srgb,#0A0A0A 28%," + neon + ")",
+              l2: "color-mix(in srgb,#0A0A0A 60%," + neon + ")",
+            }
+          : { acc: neon };
+        for (const k in vars) card.style.setProperty("--" + k, vars[k]);
+
+        const K = q.has("k") ? +q.get("k") || 0 : 1;
+        const FLY = K === 1 && !STATIC;
+
+        $("year").textContent = "#" + (D.rok || "");
+        $("user").textContent = D.uzytkownik || "";
+
+        if (!KAL || !Array.isArray(KAL.polecenia)) {
+          $("mx").innerHTML = '<div class="none h">Brak danych kalendarza.</div>';
+          return;
+        }
+
+        /* DANE KALENDARZA */
+        const NDAYS = KAL.dni_w_roku || 365;
+        const ML = [31, NDAYS === 366 ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+        const MS = ["sty", "lut", "mar", "kwi", "maj", "cze", "lip", "sie", "wrz", "paź", "lis", "gru"];
+        const MG = ["stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca", "sierpnia",
+          "września", "października", "listopada", "grudnia"];
+        const MO = [0];
+        ML.forEach((n, m) => MO.push(MO[m] + n));
+        const monthOf = (i) => {
+          let m = 0;
+          while (m < 11 && i >= MO[m + 1]) m++;
+          return m;
+        };
+        const LAST = KAL.do_dnia_idx != null ? KAL.do_dnia_idx : NDAYS - 1;
+        const FIRSTI = KAL.pierwszy_idx != null ? KAL.pierwszy_idx : 0;
+        const val = (i) => (i < 0 || i > LAST ? null : KAL.polecenia[i]);
+        const PR = KAL.progi || [1, 2];
+        const level = (v) => (v <= PR[0] ? 1 : v <= PR[1] ? 2 : 3);
+        const PASSA = KAL.passa || null,
+          BEST = KAL.najlepszy || null,
+          WORST = KAL.najslabszy || null,
+          URLOP = KAL.urlop || null;
+        const dateTxt = (iso) => {
+          const [, m, d] = String(iso || "").split("-").map(Number);
+          return m ? d + " " + MG[m - 1] : "";
+        };
+        const plural = (n, one, few, many) =>
+          n === 1 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many;
+        const polecen = (n) => plural(n, "polecenie", "polecenia", "poleceń");
+
+        // Łamanie: liczba nie odrywa się od słowa za nią ani od słowa przed nią (chyba że przed nią jest
+        // dwukropek albo kropka), krótkie słowa łączą się z następnym, ostatnie słowo bloku nie zostaje samo.
+        // Twarde spacje tylko na karcie, dane zostają dosłowne.
+        const NB = "\u00a0";
+        const glue = (s) => {
+          s = String(s || "")
+            .replace(/(\d[\d,.%–-]*) +/g, "$1" + NB)
+            .replace(/([^\s:.,!?;]) +(?=\d)/g, "$1" + NB);
+          for (let k = 0; k < 2; k++)
+            s = s.replace(/(^|[ \u00a0„(])(w|z|i|a|o|u|na|ze|do|od|po|za|we|że) +/gi, "$1$2" + NB);
+          const cut = s.lastIndexOf(" ");
+          if (cut > 0 && !s.slice(cut + 1).includes(NB)) s = s.slice(0, cut) + NB + s.slice(cut + 1);
+          return s;
+        };
+        const words = (s) => String(s || "").trim().split(/\s+/).filter(Boolean).length;
+
+        /* NAGŁÓWEK z danych */
+        const NG = TS.naglowek || {};
+        let hh = "",
+          hd = 0;
+        if (NG.etykieta) {
+          hh += '<div class="lb" style="--d:0s">' + esc(glue(NG.etykieta)) + "</div>";
+          hd += 0.2;
+        }
+        if (NG.tytul) {
+          hh += '<div class="tl h" style="--d:' + hd + 's">' + esc(glue(NG.tytul)) + "</div>";
+          hd += 0.25;
+        }
+        if (NG.tresc) hh += '<div class="tx" style="--d:' + hd + 's">' + esc(glue(NG.tresc)) + "</div>";
+        $("hdr").innerHTML = hh;
+
+        /* PANEL */
+        const ACTIVE = KAL.dni_z_agentem || 0;
+        // 9: przestrzelenie licznika nie pokazuje więcej dni, niż ma rok
+        $("nActive").dataset.over = Math.min(1.3, NDAYS / Math.max(1, ACTIVE));
+        $("nActive").dataset.count = ACTIVE;
+        $("nLabel").textContent = plural(ACTIVE, "dzień", "dni", "dni") + " z" + NB + "agentem";
+        $("btn").style.display = "none"; // bez kapsuły z pierwszym dniem
+
+        /* LEGENDA */
+        const r1 = PR[0] > 1 ? "1–" + PR[0] : "1",
+          r2 = PR[1] > PR[0] + 1 ? PR[0] + 1 + "–" + PR[1] : String(PR[1]),
+          r3 = PR[1] + 1 + "+";
+        $("mh").style.display = "none"; // bez objaśnień pod panelem
+
+        /* OŚ CZASU. Podpis stoi 0,3 s na słowo + 1 s (co najmniej 2,5 s) od chwili, gdy dojedzie. */
+        const UJ = TS.ujecia || {};
+        const HAS = { wejscie: true, passa: !!PASSA, urlop: !!URLOP, najlepszy: !!BEST, najslabszy: !!WORST };
+        const ORDER = ["wejscie", "passa", "urlop", "najlepszy", "najslabszy"].filter(
+          (k) => UJ[k] && (UJ[k].tytul || UJ[k].tresc) && HAS[k],
+        );
+        const CIN = 0.25,
+          CGAP = 0.05;
+        const caps = [];
+        let tc = FLY ? 0.1 : 3.4;
+        ORDER.forEach((k) => {
+          const u = UJ[k];
+          const R = Math.max(2.5, 0.3 * words((u.tytul || "") + " " + (u.tresc || "")) + 1);
+          const c = { key: k, ci: +tc.toFixed(3), read: +(tc + CIN).toFixed(3), co: +(tc + CIN + R).toFixed(3), R };
+          caps.push(c);
+          tc = c.co + CGAP;
+        });
+        const capsEnd = caps.length ? caps[caps.length - 1].co : FLY ? 0.6 : 3.4;
+
+        // Grupy animacji karty: g1 panel, gh nagłówek, gm legenda, g2 kalendarz (krok w ms na dzień), th obwódka
+        // passy, tn tabliczka, tk trójkąty, g4 trzy liczby, tf stopka, gl linie siatki, tl nazwy miesięcy, c1 licznik
+        let T;
+        if (FLY) {
+          // składanie karty zaczyna się w ostatniej sekundzie ostatniego podpisu; nagłówek stoi od 0,2 s do końca
+          const A = +(capsEnd - 0.95).toFixed(3);
+          T = { A, g1: A + 0.15, gh: 0.2, gm: A + 0.35, g2: A + 0.2, step: 1.25, gl: A, tl: A + 0.2,
+                th: A + 0.75, tn: A + 0.85, tk: A + 0.8, c1: A + 0.5, g4: A + 0.85, tf: A + 1.45 };
+        } else {
+          T = { A: 0, g1: 0, gh: 0.35, gm: 1.0, g2: 1.3, step: 5, gl: 0, tl: 1.2,
+                th: 3.12, tn: 3.5, tk: 3.3, c1: 0.9, g4: capsEnd - 0.1, tf: capsEnd + 0.5 };
+        }
+        T.tx = T.th + 0.1;
+        T.koniec = +(T.g4 + 0.9 + 3.5).toFixed(2); // trzy liczby wpadają, potem kadr końcowy stoi 3,5 s
+        ["g1", "gh", "gm", "g2", "gl", "tl", "th", "tn", "tk", "g4", "tf", "tx"].forEach((k) =>
+          card.style.setProperty("--" + k, +T[k].toFixed(3) + "s"),
+        );
+        $("nActive").dataset.start = Math.round(T.c1 * 1000);
+
+        /* KALENDARZ DOM (kadr końcowy) */
+        const P = 28,
+          GAP = 4,
+          CX0 = 140,
+          RY0 = 754,
+          RP = 56,
+          CH = 36;
+        const div = (c) => {
+          const e = document.createElement("div");
+          e.className = c;
+          return e;
+        };
+        const mx = $("mx"),
+          cells = [],
+          at = (i) => Math.round(T.g2 * 1000 + i * T.step) + "ms";
+        let s3 = 11;
+        const rnd3 = () => (s3 = (s3 * 1664525 + 1013904223) >>> 0) / 4294967296;
+        ML.forEach((n, m) => {
+          const row = div("row"),
+            lab = document.createElement("label"),
+            c = div("cells");
+          lab.textContent = MS[m];
+          row.appendChild(lab);
+          row.appendChild(c);
+          mx.appendChild(row);
+          cells.push(c);
+          for (let d = 0; d < n; d++) {
+            const i = MO[m] + d;
+            if (i > LAST || val(i)) continue; // dni po ostatnim dniu danych zostają puste
+            const dot = div("dot" + (i < FIRSTI ? " pre" : ""));
+            dot.style.left = d * P + 9 + "px";
+            dot.style.setProperty("--t", at(i));
+            c.appendChild(dot);
+          }
+        });
+        const runs = [];
+        for (let i = 0, s = -1; i <= LAST + 1; i++) {
+          const on = i <= LAST && val(i) > 0;
+          if (on && s < 0) s = i;
+          if (!on && s >= 0) {
+            runs.push({ start: s, len: i - s });
+            s = -1;
+          }
+        }
+        const isBestRun = (r) => PASSA && r.start <= PASSA.od_idx && r.start + r.len - 1 >= PASSA.do_idx;
+        const marked = new Set([BEST && BEST.idx, WORST && WORST.idx].filter((x) => x != null));
+        // jedna obwódka wokół passy, która ciągnie się przez co najmniej trzy miesiące
+        const roundPath = (pts, R) => {
+          const n = pts.length;
+          let d = "";
+          for (let i = 0; i < n; i++) {
+            const a0 = pts[(i - 1 + n) % n],
+              a1 = pts[i],
+              a2 = pts[(i + 1) % n];
+            const l1 = Math.hypot(a1[0] - a0[0], a1[1] - a0[1]),
+              l2 = Math.hypot(a2[0] - a1[0], a2[1] - a1[1]);
+            const r = Math.min(R, l1 / 2, l2 / 2);
+            const pa = [a1[0] + ((a0[0] - a1[0]) * r) / l1, a1[1] + ((a0[1] - a1[1]) * r) / l1];
+            const pb = [a1[0] + ((a2[0] - a1[0]) * r) / l2, a1[1] + ((a2[1] - a1[1]) * r) / l2];
+            d += (i ? "L" : "M") + pa[0].toFixed(1) + " " + pa[1].toFixed(1) + "Q" + a1[0] + " " + a1[1] + " " +
+              pb[0].toFixed(1) + " " + pb[1].toFixed(1);
+          }
+          return d + "Z";
+        };
+        const bigHalo = (r) => {
+          const e = r.start + r.len - 1,
+            m1 = monthOf(r.start),
+            m2 = monthOf(e);
+          if (m2 - m1 < 2) return false;
+          const iv = [];
+          for (let m = m1; m <= m2; m++) {
+            const a = m === m1 ? r.start - MO[m] : 0,
+              b = m === m2 ? e - MO[m] : ML[m] - 1;
+            iv.push({ x0: a * P - 7, x1: (b + 1) * P - GAP + 7, y0: m * RP + (m === m1 ? -7 : -10),
+              y1: m * RP + (m === m2 ? 43 : 46) });
+          }
+          for (let k = 1; k < iv.length; k++) if (iv[k].x0 > iv[k - 1].x1 - 30) return false;
+          const pts = [];
+          iv.forEach((v) => pts.push([v.x1, v.y0], [v.x1, v.y1]));
+          iv.slice().reverse().forEach((v) => pts.push([v.x0, v.y1], [v.x0, v.y0]));
+          const clean = pts.filter((pt, k) => {
+            const a = pts[(k - 1 + pts.length) % pts.length],
+              b = pts[(k + 1) % pts.length];
+            return !((a[0] === pt[0] && pt[0] === b[0]) || (a[1] === pt[1] && pt[1] === b[1]));
+          });
+          const NS = "http://www.w3.org/2000/svg";
+          const svg = document.createElementNS(NS, "svg");
+          svg.setAttribute("class", "halo2");
+          svg.setAttribute("width", 900);
+          svg.setAttribute("height", 12 * RP);
+          const path = document.createElementNS(NS, "path");
+          path.setAttribute("d", roundPath(clean, 15));
+          svg.appendChild(path);
+          mx.appendChild(svg);
+          return true;
+        };
+        runs.forEach((r) => {
+          const best = isBestRun(r),
+            endI = r.start + r.len - 1;
+          let i = r.start,
+            labelled = false;
+          while (i <= endI) {
+            const m = monthOf(i),
+              d0 = i - MO[m],
+              k = Math.min(endI, MO[m + 1] - 1) - i + 1;
+            const fromPrev = i > r.start,
+              toNext = i + k - 1 < endI;
+            const el = div("run" + (best ? " best" : ""));
+            el.style.left = d0 * P + "px";
+            el.style.width = k * P - (toNext ? 0 : GAP) + "px";
+            if (fromPrev) el.style.borderTopLeftRadius = el.style.borderBottomLeftRadius = "0";
+            if (toNext) el.style.borderTopRightRadius = el.style.borderBottomRightRadius = "0";
+            for (let j = i; j < i + k; ) {
+              let q2 = j;
+              while (q2 < i + k && level(val(q2)) === level(val(j))) q2++;
+              const b = document.createElement("i");
+              b.style.background = ["", "var(--l1)", "var(--l2)", "var(--acc)"][level(val(j))];
+              b.style.width = (q2 - j) * P + "px";
+              el.appendChild(b);
+              j = q2;
+            }
+            el.style.setProperty("--t", at(i));
+            el.style.setProperty("--r", (best ? 0 : Math.round((rnd3() - 0.5) * 50)) + "deg");
+            cells[m].appendChild(el);
+            i += k;
+          }
+        });
+        // znacznik w komórce swojego dnia: trójkąt 18 x 14 w kolorze odcinającym się od odcienia komórki (bez obwódki)
+        const tri = (idx, cls) => {
+          const m = monthOf(idx),
+            d = idx - MO[m],
+            lv = val(idx) > 0 ? level(val(idx)) : 0;
+          const e = document.createElement("i");
+          e.className = "mk " + cls;
+          e.style.left = d * P + 3 + "px";
+          e.style.top = "11px";
+          const col = bright ? (lv === 1 ? "#FFFFFF" : neon) : lv >= 2 ? "#0A0A0A" : "#FFFFFF";
+          e.style[cls === "up" ? "borderBottomColor" : "borderTopColor"] = col;
+          cells[m].appendChild(e);
+        };
+        // urlop: tabliczka z tekstem z danych (w tym miesiącu, gdzie urlop ma więcej dni); bez tekstu obwódka
+        if (URLOP) {
+          // odcinki urlopu w kolejnych miesiącach (bez obwódki dookoła dni)
+          const segs = [];
+          for (let i = URLOP.od_idx; i <= URLOP.do_idx; ) {
+            const m = monthOf(i),
+              k = Math.min(URLOP.do_idx, MO[m + 1] - 1) - i + 1;
+            segs.push({ m, d0: i - MO[m], k });
+            i += k;
+          }
+          // tabliczka z tekstem z danych na dniach urlopu, wyśrodkowana nad nimi w rzędzie urlopu
+          // (w miesiącu, w którym urlop ma więcej dni); to podpis tych dni, więc może je zakryć
+          if (UJ.urlop && UJ.urlop.tresc) {
+            const part = segs.reduce((a, b) => (b.k > a.k ? b : a));
+            const note = div("note h ur na");
+            note.textContent = UJ.urlop.tresc;
+            note.style.left = part.d0 * P + (part.k * P - GAP) / 2 + "px";
+            note.style.top = "0px";
+            note.style.translate = "-50% 0";
+            cells[part.m].appendChild(note);
+          }
+        }
+
+        /* TRZY LICZBY: kolumna z null znika, reszta się rozkłada */
+        const cols = [];
+        if (PASSA)
+          cols.push({ n: String(PASSA.dni), id: "nStreak",
+            l: plural(PASSA.dni, "dzień", "dni", "dni") + " z" + NB + "rzędu,<br>najlepsza passa" });
+        if (BEST)
+          cols.push({ n: String(BEST.polecenia),
+            l: polecen(BEST.polecenia) + ',<br>najlepszy dzień<br>' + esc(dateTxt(BEST.data)) });
+        if (WORST)
+          cols.push({ n: String(WORST.polecenia),
+            l: polecen(WORST.polecenia) + ',<br>najsłabszy dzień<br>' + esc(dateTxt(WORST.data)) });
+        const stats = $("stats");
+        stats.style.gridTemplateColumns = "repeat(" + Math.max(1, cols.length) + ",1fr)";
+        stats.innerHTML = cols
+          .map((c, i) =>
+            '<div class="st" style="--d:' + i * 0.2 + 's"><b class="h"' + (c.id ? ' id="' + c.id + '"' : "") + ">" +
+            esc(c.n) + "</b><span>" + c.l + "</span></div>")
+          .join("");
+        let seps = "";
+        for (let i = 1; i < cols.length; i++)
+          seps += '<i class="ln v s" style="left:' + Math.round(48 + (984 * i) / cols.length) + 'px"></i>';
+        $("seps").innerHTML = seps;
+        if ($("nStreak")) {
+          const e = $("nStreak");
+          e.dataset.count = PASSA.dni;
+          e.dataset.start = Math.round(T.g4 * 1000 + 100);
+          e.dataset.dur = 900;
+          e.dataset.over = Math.min(1.25, NDAYS / Math.max(1, PASSA.dni));
+        }
+
+        /* PODPISY UJĘĆ */
+        $("caps").innerHTML = caps
+          .map((c) => {
+            const u = UJ[c.key];
+            let h = '<div class="cap" id="cap-' + c.key + '" style="--ci:' + c.ci + "s;--co:" + c.co + "s;--cr:" +
+              c.R.toFixed(3) + 's">';
+            if (u.tytul) h += '<div class="ct"><span class="tt">' + esc(glue(u.tytul)) + "</span></div>";
+            if (u.tresc)
+              h += '<div class="cx">' + String(u.tresc).trim().split(/(?<=[.?!…])\s+(?=\S)/)
+                .map((z) => '<span class="zd">' + esc(glue(z)) + "</span>").join("") + "</div>";
+            return h + '<i class="cbar"></i></div>';
+          })
+          .join("");
+
+        /* UKŁAD: liczby i teksty dopasowane do miejsca (bez schodzenia poniżej czytelnego progu) */
+        function layout() {
+          const bs = [...document.querySelectorAll(".st b")];
+          if (bs.length) {
+            bs.forEach((b) => (b.style.fontSize = "140px"));
+            const inner = 984 / bs.length - 68;
+            const wmax = Math.max(...bs.map((b) => b.scrollWidth));
+            const fs = Math.max(70, Math.min(140, Math.floor((140 * inner) / wmax)));
+            bs.forEach((b) => (b.style.fontSize = fs + "px"));
+          }
+          const hdr = $("hdr"),
+            tl = hdr.querySelector(".tl");
+          if (tl) {
+            let f = 60;
+            tl.style.fontSize = f + "px";
+            while (hdr.scrollHeight > hdr.clientHeight + 1 && f > 44) tl.style.fontSize = --f + "px";
+          }
+          // podpisy: najdłuższy nierozrywalny kawałek mieści się w linii; podpis nie wyższy niż 470 px
+          document.querySelectorAll(".cap").forEach((cp) => {
+            const ct = cp.querySelector(".ct"),
+              cx = cp.querySelector(".cx");
+            let ft = 60,
+              fx = 50;
+            const set = () => {
+              if (ct) ct.style.fontSize = ft + "px";
+              if (cx) cx.style.fontSize = fx + "px";
+              cp.style.setProperty("--cgap", Math.round(fx * 0.9) + "px");
+            };
+            const over = () => {
+              const w = cp.clientWidth - 92;
+              return (ct && ct.scrollWidth > w + 1) || (cx && cx.scrollWidth > w + 1) || cp.offsetHeight > 470;
+            };
+            set();
+            while (over() && (ft > 50 || fx > 48)) {
+              if (ft > 50) ft -= 2;
+              if (fx > 48) fx -= 1;
+              set();
+            }
+          });
+        }
+        layout();
+        if (document.fonts) document.fonts.ready.then(layout);
+
+        window.__seria = { caps, T, k: K, koniec: T.koniec };
+
+        /* k=0: przy podpisie passy jej bloki mrugają (bez ramek dookoła dni) */
+        if (!STATIC && K !== 1 && caps.length) {
+          const cp = caps.find((c) => c.key === "passa");
+          if (cp) card.style.setProperty("--tx", cp.read + "s");
+        }
+        if (false) {
+          const spot = div("spot");
+          mx.appendChild(spot);
+          const rectOf = (a, b) => {
+            const m = monthOf(a),
+              d0 = a - MO[m],
+              d1 = Math.min(b, MO[m + 1] - 1) - MO[m];
+            return { x: 68 + d0 * P - 10, y: m * RP - 10, w: (d1 - d0 + 1) * P - GAP + 20, h: CH + 20 };
+          };
+          const first0 = KAL.pierwszy_idx != null ? KAL.pierwszy_idx : 0;
+          const R = {
+            wejscie: rectOf(first0, first0),
+            passa: null,
+            urlop: URLOP && rectOf(URLOP.od_idx, URLOP.do_idx),
+            najlepszy: BEST && rectOf(BEST.idx, BEST.idx),
+            najslabszy: WORST && rectOf(WORST.idx, WORST.idx),
+          };
+          let anim = null;
+          card.addEventListener("play", () => {
+            if (anim) anim.cancel();
+            const kf = [],
+              total = (capsEnd + 0.5) * 1000;
+            const push = (t, r, o) =>
+              kf.push({ offset: Math.max(0, Math.min(1, (t * 1000) / total)), left: r.x + "px", top: r.y + "px",
+                width: r.w + "px", height: r.h + "px", opacity: o });
+            let last = R.wejscie;
+            push(0, last, 0);
+            caps.forEach((c) => {
+              const r = R[c.key];
+              if (!r) {
+                push(c.ci, last, 0);
+                push(c.co, last, 0);
+                return;
+              }
+              push(c.ci, last, 0);
+              push(c.ci + 0.3, r, 1);
+              push(c.co, r, 1);
+              push(c.co + 0.2, r, 0);
+              last = r;
+            });
+            push(capsEnd + 0.5, last, 0);
+            kf.sort((a, b) => a.offset - b.offset);
+            anim = spot.animate(kf, { duration: total, fill: "both", easing: "linear" });
+          });
+          const cp = caps.find((c) => c.key === "passa");
+          if (cp) card.style.setProperty("--tx", cp.read + "s");
+        }
+
+        if (!FLY) {
+          if (AT != null) freezeAt(AT);
+          return;
+        }
+
+        /* ===================== PRZELOT 3D (k=1) ===================== */
+        const cv = $("gl"),
+          ctx = cv.getContext("2d");
+        cv.style.display = "block";
+        let SC = 1;
+        const resize = () => {
+          const s = Math.min(innerWidth / 1080, innerHeight / 1920) * (window.devicePixelRatio || 1);
+          SC = Math.max(0.3, Math.min(1, s));
+          cv.width = Math.round(1080 * SC);
+          cv.height = Math.round(1920 * SC);
+        };
+        resize();
+        addEventListener("resize", resize);
+
+        // kolory płótna liczone tak samo jak w CSS (color-mix w sRGB)
+        const hex = (h) => [1, 3, 5].map((k) => parseInt(h.slice(k, k + 2), 16));
+        const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+        const BLACK = [10, 10, 10],
+          WHITE = [255, 255, 255];
+        const BG = bright ? hex(neon) : BLACK,
+          ACC = bright ? BLACK : hex(neon),
+          FG = bright ? BLACK : WHITE;
+        const L1 = bright ? mix(BG, BLACK, 0.28) : mix(BG, ACC, 0.28),
+          L2 = bright ? mix(BG, BLACK, 0.6) : mix(BG, ACC, 0.6);
+        const SH = [null, L1, L2, ACC];
+        const DOTC0 = mix(BG, FG, bright ? 0.16 : 0.14),
+          DOTC = mix(BG, FG, bright ? 0.32 : 0.26),
+          MUTC = mix(BG, FG, bright ? 0.66 : 0.56);
+        const rgb = (c, a) =>
+          a == null
+            ? "rgb(" + (c[0] | 0) + "," + (c[1] | 0) + "," + (c[2] | 0) + ")"
+            : "rgba(" + (c[0] | 0) + "," + (c[1] | 0) + "," + (c[2] | 0) + "," + a + ")";
+        // ściany słupka: góra w kolorze poziomu, boki przyciemnione ku tłu (światło z południowego wschodu)
+        const FACE = { top: 0, s: 0.2, e: 0.32, w: 0.46, n: 0.56 };
+
+        // geometria: dzień i -> komórka kalendarza karty (te same piksele co kalendarz w DOM)
+        const cellX = (i) => CX0 + (i - MO[monthOf(i)]) * P,
+          cellY = (i) => RY0 + monthOf(i) * RP;
+        const cxOf = (i) => cellX(i) + 12,
+          cyOf = (i) => cellY(i) + 18;
+        let VMAX = 1;
+        for (let i = 0; i <= LAST; i++) if (val(i) > VMAX) VMAX = val(i);
+        const HMAX = 380;
+        const hOf = (v) => (v > 0 ? Math.max(8, HMAX * Math.pow(v / VMAX, 0.6)) : 0);
+        const bars = [];
+        for (let i = 0; i <= LAST && i < NDAYS; i++) {
+          const v = val(i);
+          if (!(v > 0)) continue;
+          bars.push({ i, m: monthOf(i), cx: cxOf(i), cy: cyOf(i), h: hOf(v), lv: level(v), g0: 0 });
+        }
+        const barOf = {};
+        bars.forEach((b) => (barOf[b.i] = b));
+        // ziemia: kropka dla każdego dnia bez agenta; dni z agentem mają kropkę, dopóki nie wyrośnie słupek
+        const dots = [];
+        for (let i = 0; i <= LAST && i < NDAYS; i++) dots.push({ i, x: cxOf(i), y: cyOf(i), b: barOf[i] || null });
+
+        /* KAMERA: położenie C, punkt T, ogniskowa f, obrót, sy = wysokość punktu T na ekranie */
+        const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+        const nrm = (a) => {
+          const l = Math.hypot(a[0], a[1], a[2]) || 1;
+          return [a[0] / l, a[1] / l, a[2] / l];
+        };
+        const lerp = (a, b, t) => a + (b - a) * t;
+        const lerp3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+        const camFrom = (Tp, yaw, pitch, dist) => {
+          const y = (yaw * Math.PI) / 180,
+            pp = (pitch * Math.PI) / 180;
+          const F = [Math.sin(y) * Math.cos(pp), -Math.cos(y) * Math.cos(pp), -Math.sin(pp)];
+          return [Tp[0] - F[0] * dist, Tp[1] - F[1] * dist, Tp[2] - F[2] * dist];
+        };
+        const mkCam = (k) => {
+          const F = nrm(sub(k.T, k.C));
+          let R = [-F[1], F[0], 0];
+          const rl = Math.hypot(R[0], R[1]);
+          R = rl < 1e-9 ? [1, 0, 0] : [R[0] / rl, R[1] / rl, 0];
+          const U = [F[1] * R[2] - F[2] * R[1], F[2] * R[0] - F[0] * R[2], F[0] * R[1] - F[1] * R[0]];
+          const r = ((k.roll || 0) * Math.PI) / 180;
+          return { C: k.C, F, R, U, f: k.f, sy: k.sy, cr: Math.cos(r), sr: Math.sin(r), dT: Math.hypot(...sub(k.T, k.C)) };
+        };
+        const NEAR = 10;
+        const proj = (c, x, y, z) => {
+          const vx = x - c.C[0],
+            vy = y - c.C[1],
+            vz = z - c.C[2];
+          const zc = vx * c.F[0] + vy * c.F[1] + vz * c.F[2];
+          if (zc < NEAR) return null;
+          const xc = vx * c.R[0] + vy * c.R[1] + vz * c.R[2],
+            yc = vx * c.U[0] + vy * c.U[1] + vz * c.U[2];
+          const sx = (c.f * xc) / zc,
+            sy = (-c.f * yc) / zc;
+          return [540 + sx * c.cr - sy * c.sr, c.sy + sx * c.sr + sy * c.cr, zc];
+        };
+        // obszar ekranu na bohatera ujęcia: pod paskiem górnym, nad podpisem
+        const REG = { x0: 70, x1: 1010, y0: 380, y1: 1290 };
+        const inReg = (c, pts, reg) =>
+          pts.every((pt) => {
+            const s = proj(c, pt[0], pt[1], pt[2]);
+            return s && s[0] >= reg.x0 && s[0] <= reg.x1 && s[1] >= reg.y0 && s[1] <= reg.y1;
+          });
+        const fitDist = (Tp, yaw, pitch, sy, pts, reg = REG, dmin = 150) => {
+          const ok = (d) => inReg(mkCam({ C: camFrom(Tp, yaw, pitch, (d * 1500) / 1000), T: Tp, f: 1500, sy }), pts, reg);
+          let lo = dmin,
+            hi = 9000;
+          if (ok(lo)) return lo;
+          for (let k = 0; k < 40; k++) {
+            const mid = (lo + hi) / 2;
+            if (ok(mid)) hi = mid;
+            else lo = mid;
+          }
+          return hi;
+        };
+        const boxPts = (i0, i1, rowsOk) => {
+          // narożniki komórek dni i0..i1 z wysokością słupków (tylko rzędy, które stoją)
+          const pts = [];
+          for (let i = Math.max(0, i0); i <= Math.min(LAST, i1); i++) {
+            const x = cellX(i),
+              y = cellY(i),
+              b = barOf[i],
+              h = b && (!rowsOk || rowsOk(b.m)) ? b.h : 0;
+            pts.push([x, y, 0], [x + 24, y, 0], [x, y + 36, 0], [x + 24, y + 36, 0]);
+            if (h) pts.push([x, y, h], [x + 24, y + 36, h], [x + 24, y, h], [x, y + 36, h]);
+          }
+          return pts;
+        };
+
+        /* UJĘCIA liczone z danych */
+        const EIO = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+        const SIN = (x) => -(Math.cos(Math.PI * x) - 1) / 2;
+        const LIN = (x) => x;
+        const key = (t, Tp, yaw, pitch, dist, o = {}) => ({
+          t, T: Tp, C: o.C || camFrom(Tp, yaw, pitch, dist * (o.f || 1500) / 1000), f: o.f || 1500, roll: o.roll || 0,
+          sy: o.sy || 760, ease: o.ease || SIN, arc: o.arc || 0,
+        });
+        const TRAV = 1.05;
+        const first = KAL.pierwszy_idx != null ? KAL.pierwszy_idx : bars.length ? bars[0].i : 0;
+        const fm = monthOf(first),
+          fd = first - MO[fm];
+        const longPassa = PASSA && monthOf(PASSA.do_idx) - monthOf(PASSA.od_idx) >= 2;
+        const rowsIn = (a, b) => (m) => (m >= monthOf(a) && m <= monthOf(b) ? 1 : 0);
+        const ALL = () => 1,
+          NONE = () => 0;
+        // które rzędy stoją w 3D w danym ujęciu (reszta leży płasko jak kalendarz karty)
+        const ROWS = {
+          wejscie: ALL,
+          passa: !PASSA || longPassa ? ALL : rowsIn(PASSA.od_idx, PASSA.do_idx),
+          urlop: URLOP ? rowsIn(URLOP.od_idx, URLOP.do_idx) : ALL,
+          najlepszy: BEST ? rowsIn(BEST.idx, BEST.idx) : ALL,
+          najslabszy: WORST ? rowsIn(WORST.idx, WORST.idx) : ALL,
+        };
+        const FULLC = { C: [540, 963, 3200], T: [540, 960, 0], f: 3200, roll: 0, sy: 960 };
+        const ENDT = T.A + 0.15;
+        let keys = [],
+          shot = {}, // okna ujęć: ts start przelotu, ta dojazd, te zejście podpisu, hold koniec postoju
+          phases = [],
+          SINK0 = ENDT - 1;
+        const centerOf = (pts) => {
+          const xs = pts.map((q) => q[0]),
+            ys = pts.map((q) => q[1]);
+          return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2, 0];
+        };
+
+        // Ujęcia liczone przy każdym odtworzeniu (po czcionkach), bo dolna granica kadru to górna krawędź podpisu
+        function build() {
+          legend();
+          keys = [];
+          shot = {};
+          const capTop = (k) => {
+            const e = $("cap-" + k);
+            return e ? 1920 - 84 - e.offsetHeight : 1400;
+          };
+          let prevEnd = 0;
+          caps.forEach((c, n) => {
+            const ts = n === 0 ? 0 : prevEnd,
+              te = c.co,
+              ta = n === 0 ? 0 : ts + TRAV,
+              last = n === caps.length - 1,
+              hold = last ? Math.max(ta + 1.0, te - 1.9) : te;
+            shot[c.key] = { ts, ta, te, hold };
+            // po wieży kamera stoi nisko przy rzędzie, przez który leci dalej: wyższy łuk nad opadającymi słupkami
+            const arc = n === 0 ? 0 : 120;
+            const up = ROWS[c.key];
+            // po niskim ujęciu wieży kamera najpierw wznosi się wysoko i odsuwa od rzędu, dopiero potem leci dalej
+            if (n > 0 && caps[n - 1].key === "najlepszy") {
+              const kb = keys[keys.length - 1];
+              kb.ease = (x) => 1 - Math.pow(1 - x, 3);
+              keys.push({ t: ts + 0.5, C: [kb.C[0], kb.C[1] + 340, kb.C[2] + 760], T: [kb.T[0], kb.T[1] - 40, 0],
+                f: 1500, roll: 0, sy: 900, ease: SIN, arc: 0 });
+            }
+            const reg = { x0: 70, x1: 1010, y0: 380, y1: capTop(c.key) - 40 };
+            if (c.key === "wejscie") {
+              // początek roku: kamera nisko nad styczniem sunie wzdłuż rzędu do pierwszego dnia z agentem;
+              // pierwsze trzy tygodnie wyskakują słupek po słupku
+              const far = fm > 0;
+              const T0 = far ? [cxOf(first), cyOf(MO[Math.max(0, fm - 2)]), 0] : [cxOf(2), cyOf(0), 0];
+              const T1 = [cxOf(Math.max(0, first - 1)), cyOf(first), 10];
+              const T2 = [cxOf(MO[fm] + Math.min(ML[fm] - 1, fd + 11)), cyOf(first), 20];
+              // odległość dobrana tak, żeby słupki pierwszych dni (wraz z wierzchołkami) mieściły się w kadrze
+              const lastWk = Math.min(LAST, first + 21, MO[fm + 1] - 1);
+              const d1 = Math.max(180, fitDist(T1, 64, 24, 980, boxPts(first, Math.min(lastWk, first + 5)), reg));
+              const d2 = Math.max(260, fitDist(T2, 44, 32, 980, boxPts(first, lastWk), reg));
+              if (far) {
+                keys.push(key(0, T0, 40, 34, 300, { sy: 980, ease: SIN }));
+                keys.push(key(1.0, T1, 60, 26, d1, { sy: 980, ease: LIN }));
+              } else {
+                keys.push(key(0, T0, 72, 22, 210, { sy: 980, ease: SIN }));
+                keys.push(key(1.6, T1, 64, 24, d1, { sy: 980, ease: LIN }));
+              }
+              keys.push(key(hold, T2, 44, 32, d2, { sy: 980, ease: SIN }));
+              shot.wejscie.wave0 = far ? 0.8 : 0.4;
+            } else if (c.key === "passa") {
+              const m1 = monthOf(PASSA.od_idx),
+                m2 = monthOf(PASSA.do_idx);
+              if (longPassa) {
+                // długa passa: odlot w górę, przejazd nad nią z góry na dół roku razem z falą światła
+                const Ta = [600, cyOf(MO[m1]) + 70, 0],
+                  Te = [520, cyOf(MO[m2]) - 70, 0];
+                keys.push(key(ta, Ta, -24, 46, 760, { sy: 840, ease: LIN, arc: 240 }));
+                keys.push(key(hold, Te, -10, 52, 800, { sy: 860, ease: SIN }));
+              } else {
+                const pts = boxPts(PASSA.od_idx, PASSA.do_idx, up);
+                const Tm = centerOf(pts);
+                const d = Math.max(300, fitDist(Tm, -22, 30, 940, pts, reg));
+                keys.push(key(ta, [Tm[0] - 30, Tm[1], 0], -24, 30, d, { sy: 940, ease: LIN, arc }));
+                keys.push(key(hold, [Tm[0] + 30, Tm[1], 0], -10, 33, d * 0.95, { sy: 940, ease: SIN }));
+              }
+            } else if (c.key === "urlop") {
+              const pts = boxPts(URLOP.od_idx - 6, URLOP.do_idx + 6, up);
+              const Tm = centerOf(pts);
+              const hz = Math.max(...pts.map((q) => q[2]));
+              Tm[2] = hz * 0.4;
+              const d = Math.max(240, fitDist(Tm, -4, 9, 930, pts, reg));
+              keys.push(key(ta, Tm, -4, 9, d, { sy: 930, ease: LIN, arc }));
+              keys.push(key(hold, Tm, 3, 7, d * 0.95, { sy: 930, ease: SIN }));
+            } else if (c.key === "najlepszy") {
+              // najazd na najwyższą wieżę, potem kamera schodzi nisko i zadziera głowę:
+              // wieża wypełnia kadr od podpisu do paska górnego, szczyt zostaje w kadrze
+              const b = barOf[BEST.idx];
+              const H = b ? b.h : HMAX,
+                bx = cxOf(BEST.idx),
+                by = cyOf(BEST.idx);
+              const tower = [[bx - 11, by - 17, 0], [bx + 11, by + 17, 0], [bx - 11, by - 17, H],
+                [bx + 11, by + 17, H], [bx + 11, by - 17, H], [bx - 11, by + 17, H]];
+              const rt = { x0: 140, x1: 940, y0: 470, y1: reg.y1 };
+              const Ta = [bx, by, H * 0.45];
+              const da = fitDist(Ta, -30, 18, 920, tower, rt) * 1.25;
+              keys.push(key(ta, Ta, -30, 18, da, { sy: 920, ease: LIN, arc }));
+              // najbliższa kamera nisko nad ziemią, przy której cała wieża mieści się w kadrze
+              const yaw = (-16 * Math.PI) / 180,
+                zc = Math.max(24, H * 0.16);
+              let best = null;
+              for (let dh = 140; dh < 3000 && !best; dh *= 1.04) {
+                const Ce = [bx - Math.sin(yaw) * dh, by + Math.cos(yaw) * dh, zc];
+                for (let tz = 0.25; tz <= 0.95; tz += 0.05) {
+                  const Te = [bx, by, H * tz];
+                  if (inReg(mkCam({ C: Ce, T: Te, f: 900, sy: 980 }), tower, rt)) {
+                    best = { C: Ce, T: Te };
+                    break;
+                  }
+                }
+              }
+              if (!best) best = { C: camFrom(Ta, -16, 10, da), T: Ta };
+              keys.push(key(lerp(ta, hold, 0.4), Ta, -24, 12, da * 0.9, { sy: 940, ease: SIN }));
+              keys.push(key(hold, best.T, 0, 0, 0, { C: best.C, f: 900, sy: 980, ease: SIN }));
+              shot.najlepszy.top = [bx, by, H];
+            } else if (c.key === "najslabszy") {
+              const w = WORST.idx;
+              const pts = boxPts(w - 3, w + 3, up);
+              const Tw = [cxOf(w), cyOf(w), 0];
+              const d = Math.max(200, fitDist(Tw, 4, 42, 1010, pts, reg));
+              keys.push(key(ta, Tw, 4, 42, d, { sy: 1010, ease: LIN, arc }));
+              keys.push(key(hold, Tw, -3, 46, d * 0.9, { sy: 1010, ease: SIN }));
+            }
+            prevEnd = te;
+          });
+          if (!keys.length) keys.push(key(0, [540, 1100, 0], 0, 55, 1400, { sy: 900 }));
+          // KONIEC: słupki opadają, kamera wznosi się do widoku z góry = płaski kalendarz karty co do piksela
+          keys[keys.length - 1].ease = EIO;
+          keys.push({ t: ENDT, ...FULLC, ease: LIN, arc: 0 });
+          SINK0 = Math.min(keys[keys.length - 2].t + 0.05, ENDT - 0.6);
+
+          // wzrost: pierwsze trzy tygodnie słupek po słupku przy wejściu, reszta roku falą przy odlocie do passy
+          const N1 = 21;
+          const nextAfterIntro = caps.length > 1 && shot.wejscie ? shot[caps[1].key].ts : null;
+          if (shot.wejscie) {
+            const w2 = Math.min(3.5, nextAfterIntro != null ? nextAfterIntro + 0.15 : Math.max(1.5, shot.wejscie.hold - 1.6));
+            const rest = Math.max(1, LAST - first - N1);
+            bars.forEach((b) => {
+              const k = b.i - first;
+              b.intro = k <= N1;
+              b.g0 = k <= N1 ? shot.wejscie.wave0 + k * 0.085 : w2 + ((k - N1) / rest) * 1.5;
+            });
+          } else {
+            const span = Math.max(1, LAST - first);
+            bars.forEach((b) => (b.g0 = 0.1 + ((b.i - first) / span) * 2.2));
+          }
+          // rzędy: fazy (od kiedy, które rzędy stoją); przejście 0,65 s, na końcu fala od stycznia do grudnia
+          phases = [{ t0: -9, f: ALL, st: 0 }];
+          caps.forEach((c, n) => {
+            if (n > 0) phases.push({ t0: shot[c.key].ts + 0.05, f: ROWS[c.key], st: 0 });
+          });
+          phases.push({ t0: SINK0, f: NONE, st: 0.05 });
+          window.__seria.shots = shot;
+        }
+        build();
+
+        const camAt = (t) => {
+          if (t <= keys[0].t) return mkCam(keys[0]);
+          if (t >= keys[keys.length - 1].t) return mkCam(keys[keys.length - 1]);
+          let k = 0;
+          while (k < keys.length - 2 && t > keys[k + 1].t) k++;
+          const a = keys[k],
+            b = keys[k + 1];
+          const u = (t - a.t) / Math.max(1e-6, b.t - a.t),
+            e = a.ease(u);
+          const C = lerp3(a.C, b.C, e);
+          C[2] += (b.arc || 0) * Math.sin(Math.PI * e);
+          return mkCam({ C, T: lerp3(a.T, b.T, e), f: lerp(a.f, b.f, e), roll: lerp(a.roll, b.roll, e), sy: lerp(a.sy, b.sy, e) });
+        };
+
+        /* EFEKTY w czasie */
+        const clamp01 = (x) => Math.max(0, Math.min(1, x));
+        const env = (t, a, b, fi = 0.45, fo = 0.45) => Math.min(clamp01((t - a) / fi), clamp01((b - t) / fo));
+        const backOut = (x) => 1 + 2.9 * Math.pow(x - 1, 3) + 1.9 * Math.pow(x - 1, 2);
+        const liftRow = (m, t) => {
+          let j = 0;
+          while (j < phases.length - 1 && t >= phases[j + 1].t0) j++;
+          const cur = phases[j],
+            prev = phases[Math.max(0, j - 1)];
+          const u = EIO(clamp01((t - cur.t0 - cur.st * m) / 0.65));
+          return lerp(prev.f(m), cur.f(m), u);
+        };
+        const focusSets = {
+          passa: PASSA && ((i) => i >= PASSA.od_idx && i <= PASSA.do_idx),
+          urlop: URLOP && ((i) => i >= URLOP.od_idx && i <= URLOP.do_idx),
+          najlepszy: BEST && ((i) => i === BEST.idx),
+          najslabszy: WORST && ((i) => i === WORST.idx),
+        };
+        const DIM = { passa: 0.28, urlop: 0.8, najlepszy: 0.88, najslabszy: 0.3 };
+        const FLASHC = bright ? WHITE : mix(ACC, WHITE, 0.3);
+        const fmtN = (n) => (n >= 10000 ? String(n).replace(/\B(?=(\d{3})+$)/g, "\u00a0") : String(n));
+        const pts4 = (c, P4) => {
+          const out = [];
+          for (const pt of P4) {
+            const s = proj(c, pt[0], pt[1], pt[2]);
+            if (!s) return null;
+            out.push(s);
+          }
+          return out;
+        };
+        const poly = (pp) => {
+          ctx.beginPath();
+          ctx.moveTo(pp[0][0], pp[0][1]);
+          for (let k = 1; k < pp.length; k++) ctx.lineTo(pp[k][0], pp[k][1]);
+          ctx.closePath();
+        };
+        // przekształcenie płaszczyzny ziemi w okolicy punktu (x, y): do kropek, napisów i pierścieni
+        const groundTf = (c, x, y, e = 4) => {
+          const o = proj(c, x, y, 0),
+            ax = proj(c, x + e, y, 0),
+            ay = proj(c, x, y + e, 0);
+          if (!o || !ax || !ay || o[2] < 60) return null;
+          const m = [(ax[0] - o[0]) / e, (ax[1] - o[1]) / e, (ay[0] - o[0]) / e, (ay[1] - o[1]) / e, o[0], o[1]];
+          if (Math.max(Math.abs(m[0]), Math.abs(m[1]), Math.abs(m[2]), Math.abs(m[3])) > 8) return null;
+          return m;
+        };
+        const setTf = (m) => ctx.setTransform(SC * m[0], SC * m[1], SC * m[2], SC * m[3], SC * m[4], SC * m[5]);
+        const rowLabelFont = '500 20px Figtree, "Helvetica Neue", Arial, sans-serif';
+        const LINEC = mix(BG, FG, bright ? 0.22 : 0.15);
+        const GRID = [[[48, 0, 0], [48, 1920, 0]], [[1031, 0, 0], [1031, 1920, 0]],
+          [[0, 126, 0], [1080, 126, 0]], [[0, 1470, 0], [1080, 1470, 0]], [[0, 1806, 0], [1080, 1806, 0]]];
+        for (let i = 1; i < cols.length; i++) {
+          const x = Math.round(48 + (984 * i) / cols.length);
+          GRID.push([[x, 1470, 0], [x, 1806, 0]]);
+        }
+        const LEGY = 708 + 18;
+        var LEG; // wypełnia legend(), wołane w build() także przed tym miejscem (stąd var i function)
+        function legend() {
+          // legenda: te same napisy i kwadraty co w karcie, w tych samych miejscach (offsetLeft nie zależy od animacji)
+          const mh = $("mh"),
+            ks = [...mh.querySelectorAll(".k")],
+            em = mh.querySelector("em");
+          LEG = []; // legendy nie ma ani na karcie, ani na ziemi w 3D
+        }
+        const seg3 = (c, a, b) => {
+          const dz = (q) => (q[0] - c.C[0]) * c.F[0] + (q[1] - c.C[1]) * c.F[1] + (q[2] - c.C[2]) * c.F[2];
+          const N = NEAR + 2;
+          let za = dz(a),
+            zb = dz(b);
+          if (za < N && zb < N) return null;
+          if (za < N) a = lerp3(a, b, (N - za) / (zb - za));
+          else if (zb < N) b = lerp3(b, a, (N - zb) / (za - zb));
+          const pa = proj(c, a[0], a[1], a[2]),
+            pb = proj(c, b[0], b[1], b[2]);
+          return pa && pb ? [pa, pb] : null;
+        };
+        // daty nad dniem albo okresem w ujęciu (dopełniacz, półpauza jak w podpisach)
+        const isoParts = (iso) => String(iso || "").split("-").map(Number);
+        const rangeTxt = (a, b) => {
+          const [, m1, d1] = isoParts(a),
+            [, m2, d2] = isoParts(b);
+          if (!m1 || !m2) return "";
+          return m1 === m2 ? d1 + "–" + d2 + " " + MG[m1 - 1] : d1 + " " + MG[m1 - 1] + " – " + d2 + " " + MG[m2 - 1];
+        };
+        const DATY = {
+          passa: PASSA && rangeTxt(PASSA.od, PASSA.do),
+          urlop: URLOP && rangeTxt(URLOP.od, URLOP.do),
+          najlepszy: BEST && dateTxt(BEST.data),
+          najslabszy: WORST && dateTxt(WORST.data),
+        };
+
+        function render(t) {
+          const c = camAt(t);
+          ctx.setTransform(SC, 0, 0, SC, 0, 0);
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = rgb(BG);
+          ctx.fillRect(0, 0, 1080, 1920);
+
+          const endK = clamp01((t - SINK0) / Math.max(0.2, ENDT - SINK0)); // 0 -> 1 w drodze do widoku z góry
+          const fogS = 1 - endK;
+          const fogN = c.dT * 1.1,
+            fogF = c.dT * 3.6;
+          const lifts = [];
+          for (let m = 0; m < 12; m++) lifts.push(liftRow(m, t));
+          const dimW = {};
+          for (const k in focusSets) {
+            const s = shot[k];
+            dimW[k] = s && focusSets[k] ? env(t, s.ta - 0.3, s.te, 0.5, 0.4) : 0;
+          }
+          const fogOf = (x, y, z) => {
+            const d = Math.hypot(x - c.C[0], y - c.C[1], z - c.C[2]);
+            return clamp01((d - fogN) / (fogF - fogN)) * 0.85 * fogS;
+          };
+
+          // ZIEMIA = karta położona w perspektywie: linie siatki karty, legenda, nazwy miesięcy przy rzędach,
+          // kropki dni bez agenta (i dni, którym słupek jeszcze nie wyrósł)
+          ctx.setTransform(SC, 0, 0, SC, 0, 0);
+          ctx.strokeStyle = rgb(LINEC);
+          ctx.lineWidth = 1.5;
+          for (const L of GRID) {
+            const sg2 = seg3(c, L[0], L[1]);
+            if (!sg2) continue;
+            ctx.beginPath();
+            ctx.moveTo(sg2[0][0], sg2[0][1]);
+            ctx.lineTo(sg2[1][0], sg2[1][1]);
+            ctx.stroke();
+          }
+          ctx.textBaseline = "middle";
+          ctx.textAlign = "left";
+          const flatA = (m, x, y) => {
+            // napis na ziemi: gaśnie, gdy jest tuż przy kamerze (wtedy byłby ogromny)
+            const sc2 = Math.hypot(m[0], m[1]);
+            return clamp01((3.2 - sc2) / 1.4) * (1 - fogOf(x, y, 0));
+          };
+          ctx.font = '500 22px Figtree, "Helvetica Neue", Arial, sans-serif';
+          for (const it of LEG) {
+            const tf = groundTf(c, it.x, LEGY);
+            if (!tf) continue;
+            ctx.globalAlpha = flatA(tf, it.x, LEGY);
+            setTf(tf);
+            if (it.t) {
+              ctx.fillStyle = rgb(MUTC);
+              ctx.fillText(it.t, 0, 0);
+            } else {
+              ctx.fillStyle = rgb(it.col);
+              ctx.fillRect(0, -10, 20, 20);
+            }
+          }
+          ctx.font = rowLabelFont;
+          ctx.fillStyle = rgb(MUTC);
+          for (let m = 0; m < 12; m++) {
+            const yw = RY0 + m * RP + 18,
+              tf = groundTf(c, 72, yw);
+            if (!tf) continue;
+            ctx.globalAlpha = flatA(tf, 72, yw);
+            setTf(tf);
+            ctx.fillText(MS[m], 0, 0);
+          }
+          ctx.globalAlpha = 1;
+          for (const d of dots) {
+            if (d.b && t >= d.b.g0) continue;
+            ctx.fillStyle = rgb(d.i < first ? DOTC0 : DOTC);
+            const m = groundTf(c, d.x, d.y);
+            if (!m || m[4] < -40 || m[4] > 1120 || m[5] < -40 || m[5] > 1960) continue;
+            ctx.globalAlpha = 1 - fogOf(d.x, d.y, 0);
+            setTf(m);
+            ctx.beginPath();
+            ctx.arc(0, 0, 3, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.globalAlpha = 1;
+          ctx.setTransform(SC, 0, 0, SC, 0, 0);
+
+          // SŁUPKI: od najdalszego do najbliższego
+          const C = c.C;
+          const list = [];
+          const ps = shot.passa;
+          const waveA = ps ? ps.ta + 0.25 : 0,
+            waveD = ps ? Math.max(1.2, ps.te - ps.ta - 1.0) : 1;
+          const plen = PASSA ? Math.max(1, PASSA.do_idx - PASSA.od_idx + 1) : 1;
+          for (const b of bars) {
+            const gu = clamp01((t - b.g0) / 0.5);
+            if (gu <= 0) continue;
+            const g = backOut(gu);
+            let bump = 0,
+              flash = 0;
+            if (ps && b.i >= PASSA.od_idx && b.i <= PASSA.do_idx) {
+              const u = (t - (waveA + ((b.i - PASSA.od_idx) / plen) * waveD)) / 0.45;
+              if (u > 0 && u < 1) {
+                const s = Math.sin(Math.PI * u);
+                bump = 0.3 * s;
+                flash = 0.65 * s;
+              }
+            }
+            let iflash = 0;
+            if (b.intro) {
+              const u = (t - b.g0) / 0.7;
+              if (u > 0 && u < 1) iflash = 0.85 * Math.sin(Math.PI * u);
+            }
+            const lift = lifts[b.m];
+            let dim = 0.82 * (1 - lift);
+            for (const k in dimW)
+              if (dimW[k] > 0 && !focusSets[k](b.i)) dim = Math.max(dim, DIM[k] * dimW[k]);
+            const h = b.h * g * lift * (1 + bump);
+            list.push({ b, h, gs: Math.min(1, gu * 2.2), dim, flash, iflash, dh: (b.cx - C[0]) ** 2 + (b.cy - C[1]) ** 2 });
+          }
+          list.sort((a, b) => b.dh - a.dh);
+          ctx.lineJoin = "round";
+          ctx.lineWidth = 1;
+          const edge = rgb(BG, 0.4);
+          for (const it of list) {
+            const b = it.b,
+              sc = it.gs,
+              h = it.h;
+            const mx0 = b.cx - 11 * sc,
+              mx1 = b.cx + 11 * sc,
+              my0 = b.cy - 17 * sc,
+              my1 = b.cy + 17 * sc;
+            const fg = fogOf(b.cx, b.cy, h / 2);
+            const base = SH[b.lv];
+            const col = (f) => {
+              let cc = mix(base, BG, f);
+              if (it.flash) cc = mix(cc, WHITE, it.flash);
+              if (it.iflash) cc = mix(cc, FLASHC, it.iflash);
+              if (it.dim) cc = mix(cc, BG, it.dim);
+              if (fg) cc = mix(cc, BG, fg);
+              return rgb(cc);
+            };
+            ctx.strokeStyle = edge;
+            if (h > 0.5) {
+              const pp = pts4(c, [[mx0, my0, 0], [mx1, my0, 0], [mx1, my1, 0], [mx0, my1, 0],
+                [mx0, my0, h], [mx1, my0, h], [mx1, my1, h], [mx0, my1, h]]);
+              if (!pp) continue;
+              const face = (f, idx) => {
+                ctx.fillStyle = col(f);
+                poly(idx.map((k) => pp[k]));
+                ctx.fill();
+                ctx.stroke();
+              };
+              if (C[1] < my0) face(FACE.n, [0, 1, 5, 4]);
+              if (C[1] > my1) face(FACE.s, [3, 2, 6, 7]);
+              if (C[0] < mx0) face(FACE.w, [0, 3, 7, 4]);
+              if (C[0] > mx1) face(FACE.e, [1, 2, 6, 5]);
+              if (C[2] > h) face(FACE.top, [4, 5, 6, 7]);
+            } else {
+              const pp = pts4(c, [[mx0, my0, 0], [mx1, my0, 0], [mx1, my1, 0], [mx0, my1, 0]]);
+              if (!pp) continue;
+              ctx.fillStyle = col(FACE.top);
+              poly(pp);
+              ctx.fill();
+            }
+          }
+
+
+          // rekord: słup światła nad wieżą, poświata na szczycie i liczba poleceń przy szczycie (do końca ujęcia)
+          if (shot.najlepszy && shot.najlepszy.top) {
+            const s = shot.najlepszy;
+            const w = env(t, s.ta + 0.2, s.te, 0.6, 0.15);
+            if (w > 0) {
+              const tp = proj(c, ...s.top);
+              if (tp) {
+                const gc = bright ? WHITE : ACC;
+                const bw = Math.max(26, (c.f * 30) / tp[2]);
+                const yTop = 340;
+                if (tp[1] > yTop) {
+                  const lg = ctx.createLinearGradient(0, tp[1], 0, yTop);
+                  lg.addColorStop(0, rgb(gc, 0.5 * w));
+                  lg.addColorStop(1, rgb(gc, 0));
+                  ctx.fillStyle = lg;
+                  ctx.beginPath();
+                  ctx.moveTo(tp[0] - bw * 0.6, tp[1]);
+                  ctx.lineTo(tp[0] + bw * 0.6, tp[1]);
+                  ctx.lineTo(tp[0] + bw, yTop);
+                  ctx.lineTo(tp[0] - bw, yTop);
+                  ctx.closePath();
+                  ctx.fill();
+                }
+                const rr = Math.max(70, (c.f * 130) / tp[2]);
+                const gr = ctx.createRadialGradient(tp[0], tp[1], 0, tp[0], tp[1], rr);
+                gr.addColorStop(0, rgb(gc, 0.5 * w));
+                gr.addColorStop(1, rgb(gc, 0));
+                ctx.fillStyle = gr;
+                ctx.fillRect(tp[0] - rr, tp[1] - rr, rr * 2, rr * 2);
+                ctx.globalAlpha = w;
+                ctx.font = '700 60px "Bricolage Grotesque", "Arial Black", Arial, sans-serif';
+                ctx.textAlign = "center";
+                ctx.textBaseline = "alphabetic";
+                ctx.lineWidth = 8;
+                ctx.strokeStyle = rgb(BG, 0.85);
+                const ty = Math.max(420, tp[1] - 34);
+                ctx.strokeText(DATY.najlepszy, tp[0], ty);
+                ctx.fillStyle = rgb(FG);
+                ctx.fillText(DATY.najlepszy, tp[0], ty);
+                ctx.textAlign = "left";
+                ctx.globalAlpha = 1;
+              }
+            }
+          }
+
+          // daty nad najsłabszym dniem, nad urlopem i nad passą (w scenie, nad słupkami tego dnia albo okresu)
+          const dateOver = (key, txt, P3) => {
+            const s = shot[key];
+            if (!s || !txt) return;
+            const w = env(t, s.ta - 0.15, s.te, 0.3, 0.25) * (1 - endK); // gaśnie razem z przelotem
+            if (w <= 0) return;
+            const sp = proj(c, P3[0], P3[1], P3[2]);
+            if (!sp) return;
+            ctx.font = '700 56px "Bricolage Grotesque", "Arial Black", Arial, sans-serif';
+            const tw = ctx.measureText(txt).width;
+            let x = Math.max(40 + tw / 2, Math.min(1040 - tw / 2, sp[0])),
+              y = Math.max(440, sp[1] - 30);
+            // passa: data nie wchodzi na licznik dni w prawym górnym rogu
+            if (key === "passa" && x + tw / 2 > 700 && y < 620) y = 620;
+            ctx.globalAlpha = w;
+            if (sp[1] - y > 40) {
+              ctx.strokeStyle = rgb(FG, 0.7);
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.moveTo(sp[0], y + 16);
+              ctx.lineTo(sp[0], sp[1] - 6);
+              ctx.stroke();
+            }
+            ctx.textAlign = "center";
+            ctx.textBaseline = "alphabetic";
+            ctx.lineWidth = 8;
+            ctx.strokeStyle = rgb(BG, 0.85);
+            ctx.strokeText(txt, x, y);
+            ctx.fillStyle = rgb(FG);
+            ctx.fillText(txt, x, y);
+            ctx.textAlign = "left";
+            ctx.globalAlpha = 1;
+          };
+          const topOf = (a, b) => {
+            // środek odcinka dni a..b w jednym rzędzie i wysokość najwyższego jego słupka (z wysunięciem rzędu)
+            let hz = 0;
+            for (let j = a; j <= b; j++) if (barOf[j]) hz = Math.max(hz, barOf[j].h * lifts[barOf[j].m]);
+            return [(cellX(a) + cellX(b) + 24) / 2, cyOf(a), hz + 40];
+          };
+          if (WORST) dateOver("najslabszy", DATY.najslabszy, topOf(WORST.idx, WORST.idx));
+          if (URLOP) {
+            let pa = { a: URLOP.od_idx, b: URLOP.od_idx };
+            for (let i = URLOP.od_idx; i <= URLOP.do_idx; ) {
+              const m = monthOf(i),
+                e = Math.min(URLOP.do_idx, MO[m + 1] - 1);
+              if (e - i > pa.b - pa.a) pa = { a: i, b: e };
+              i = e + 1;
+            }
+            dateOver("urlop", DATY.urlop, topOf(pa.a, pa.b));
+          }
+          if (PASSA) {
+            if (longPassa) {
+              const mm = Math.round((monthOf(PASSA.od_idx) + monthOf(PASSA.do_idx)) / 2);
+              dateOver("passa", DATY.passa, [540, RY0 + mm * RP + 18, HMAX + 60]);
+            } else dateOver("passa", DATY.passa, topOf(PASSA.od_idx, PASSA.do_idx));
+          }
+
+          // passa: licznik dni passy biegnie razem z falą światła (1 -> liczba dni passy z danych)
+          if (ps && PASSA) {
+            const w = env(t, waveA - 0.1, ps.te - 0.05, 0.3, 0.3);
+            if (w > 0) {
+              const n = Math.max(1, Math.min(PASSA.dni, 1 + Math.floor(((t - waveA) / waveD) * PASSA.dni)));
+              ctx.globalAlpha = w;
+              ctx.textAlign = "right";
+              ctx.textBaseline = "alphabetic";
+              ctx.fillStyle = rgb(ACC);
+              ctx.font = '700 132px "Bricolage Grotesque", "Arial Black", Arial, sans-serif';
+              ctx.fillText(String(n), 1008, 500);
+              ctx.fillStyle = rgb(FG);
+              ctx.font = '600 32px Figtree, "Helvetica Neue", Arial, sans-serif';
+              ctx.fillText(plural(n, "dzień", "dni", "dni") + " z rzędu", 1008, 548);
+              ctx.textAlign = "left";
+              ctx.globalAlpha = 1;
+            }
+          }
+
+          // zasłona pod paskiem górnym (znika razem z przelotem)
+          const sg = ctx.createLinearGradient(0, 0, 0, 420);
+          sg.addColorStop(0, rgb(BG, 1));
+          sg.addColorStop(0.76, rgb(BG, 1));
+          sg.addColorStop(1, rgb(BG, 0));
+          ctx.globalAlpha = 1 - endK;
+          ctx.fillStyle = sg;
+          ctx.fillRect(0, 0, 1080, 420);
+          ctx.globalAlpha = 1;
+
+          // płótno gaśnie, gdy bloki karty wyskakują na swoje miejsca
+          cv.style.opacity = String(1 - clamp01((t - (T.A + 0.4)) / 0.5));
+        }
+
+        let raf = 0,
+          t0 = 0;
+        const loop = (now) => {
+          const t = (now - t0) / 1000;
+          render(t);
+          if (t < T.A + 1.2) raf = requestAnimationFrame(loop);
+          else cv.style.display = "none";
+        };
+        card.addEventListener("play", () => {
+          cancelAnimationFrame(raf);
+          cv.style.display = "block";
+          build();
+          t0 = performance.now();
+          if (AT != null) return;
+          render(0);
+          raf = requestAnimationFrame(loop);
+        });
+        window.__render = render;
+        window.__seria.cam = (t) => { const c = camAt(t); return { C: c.C, F: c.F, f: c.f, dT: c.dT }; };
+        if (AT != null) freezeAt(AT);
+
+        function freezeAt(S) {
+          card.addEventListener("play", () => {
+            setTimeout(() => {
+              document.getAnimations().forEach((a) => {
+                a.pause();
+                a.currentTime = S * 1000;
+              });
+              if (window.__render) window.__render(S);
+              window.__frozen = true;
+            }, 30);
+          });
+        }
+      })();
+    </script>
+    <script src="base.js"></script>
+  </body>
+</html>

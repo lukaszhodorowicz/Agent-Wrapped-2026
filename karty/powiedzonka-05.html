@@ -1,0 +1,788 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AI Wrapped: powiedzonka, słoik na przekleństwa</title>
+    <script>
+      (function () {
+        var d = new URLSearchParams(location.search).get("d");
+        document.write(
+          '<script src="' + (d ? "dane-" + d : "dane") + '.js"><\/script>',
+        );
+      })();
+    </script>
+    <link rel="stylesheet" href="fonts.css" />
+    <link rel="stylesheet" href="base.css" />
+    <style>
+      /* KARTA POWIEDZONKA, układ 5 „Słoik na przekleństwa” [K].
+   Każde przekleństwo kosztuje złotówkę, jedna stawka. Szklany słoik pełen monet, na nim naklejka z przekleństwem
+   (DANE.powiedzonka.przeklenstwa[0].tekst), nad słoikiem „Twoje ulubione słowo”, pod słoikiem
+   „Gdyby kosztowało Cię złotówkę, zapłaciłbyś:” (zapłaciłabyś przy DANE.plec = "k", bez płci „rachunek wyniósłby:”)
+   i wielkie „<K> zł” z licznikiem (poprawki autora 19.12.2026: bez „K × 1 zł =” i bez „Agent przyjmuje BLIK”).
+   Teksty zatwierdzone przez autora 18.12.2026, liczba K z DANE.powiedzonka.przeklenstwa[0].liczba.
+   Wzór „limonka z pazurem” i szkielet karty tokeny.html.
+   Adres:
+     ?p=1..6  zestaw kolorów (domyślnie 5, żółty jaskrawy; 5-6 jaskrawe odwrócone),
+     ?k=0..1  kamera (domyślnie 1),
+     ?d=nazwa plik danych dane-<nazwa>.js (np. ?d=maly),
+     ?static  gotowy kadr bez animacji.
+   Słoik, monety i naklejka: SVG i HTML w kolorach karty (bez obrazków).
+   K = 0 (grzeczna osoba): słoik pusty, bez naklejki; wersja dla niej nie jest potrzebna, karta ma się tylko nie wysypać.
+   0 < K < 20: słoik napełnia się proporcjonalnie, bez przelania.
+
+   ANIMACJA WEJŚCIA (ruch do ok. 7 s, potem kadr stoi):
+     0,15-1,1 s  słoik spada z góry, ugina się i odbija;
+     1,0-1,35 s  naklejka wlatuje spoza karty i przykleja się krzywo, karta się trzęsie;
+     1,2 s       zdanie „Gdyby kosztowało Cię złotówkę, …” wjeżdża z poślizgiem, pod nim licznik złotówek od 0;
+     1,5-5,3 s   monety wpadają do słoika, najpierw pojedynczo, potem lawiną; licznik złotówek rośnie razem z nimi
+                 (liczba monet w słoiku idzie krok w krok z licznikiem), ostatnie monety rosną kopcem nad brzegiem;
+     5,3 s       licznik staje na K i uderza;
+     ok. 5,0 s   pokrywka odskakuje tuż przed monetami, które rosną kopcem nad szyjką (chwila liczona z danych),
+                 wylatuje w górę, koziołkuje i w 6,2 s spada krzywo na podłogę przed słoikiem, opiera się o monetę;
+     5,1-6,4 s   słoik się przelewa: monety spadają na kopiec, staczają się przez brzeg na podłogę, karta się trzęsie;
+     K < 20: słoik nie przelewa się, pokrywka zostaje na miejscu.
+     0,45 s      „Twoje ulubione słowo” wpada słowo po słowie, zaraz po nim naklejka;
+     6,9 s       stopka.
+
+   KAMERA (warstwa .cam, ujęcie = shot(x, y, zoom, obrót)):
+     k=1 (domyślne): start z bliska na słoiku, gdy spada i dostaje naklejkę; 1,5-2,2 s odjazd do słoika z licznikiem;
+         powolny dryf, gdy monety wpadają; 5,3-5,5 s najazd na kopiec nad brzegiem; 5,8-6,3 s odjazd na monety
+         na podłodze; 6,3-6,9 s odbicie do pełnego kadru.
+     k=0 bez kamery. */
+      .card {
+        --bg: #0a0a0a;
+        --fg: #fff;
+        --acc: #ffd60a;
+        --ink: #0a0a0a;
+        --muted: rgba(255, 255, 255, 0.56);
+        --line: rgba(255, 255, 255, 0.15);
+        --glass: rgba(255, 255, 255, 0.08);
+        --hl: rgba(255, 255, 255, 0.4);
+        color: var(--fg);
+      }
+      .cam {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1080px;
+        height: 1920px;
+        transform-origin: 0 0;
+        will-change: transform;
+      }
+
+      /* Trzęsienie całej karty: naklejka i pokrywka na podłodze */
+      .card.go {
+        animation:
+          shake 0.3s linear 1.33s,
+          shake 0.34s linear 6.2s;
+      }
+      @keyframes shake {
+        0%,
+        100% {
+          translate: 0 0;
+          rotate: 0deg;
+        }
+        15% {
+          translate: -12px 7px;
+          rotate: -0.7deg;
+        }
+        35% {
+          translate: 10px -6px;
+          rotate: 0.6deg;
+        }
+        55% {
+          translate: -7px 4px;
+          rotate: -0.3deg;
+        }
+        75% {
+          translate: 4px -2px;
+        }
+      }
+
+      /* SŁOIK: cała warstwa w układzie karty (1080 x 1920), spada i ugina się na dnie */
+      .jar {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1080px;
+        height: 1920px;
+        transform-origin: 540px 1120px;
+      }
+      /* słoik stoi 120 px niżej niż w układzie SVG: nad nim nagłówek */
+      .jar {
+        top: 120px;
+      }
+      .jar svg {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1080px;
+        height: 1920px;
+        overflow: visible;
+      }
+      .go .jar {
+        animation: drop 0.95s linear 0.15s both;
+      }
+      @keyframes drop {
+        0% {
+          transform: translateY(-1300px) rotate(-6deg);
+        }
+        45% {
+          transform: translateY(0) rotate(0) scale(1.05, 0.9);
+        }
+        60% {
+          transform: translateY(-50px) rotate(1.4deg) scale(0.97, 1.04);
+        }
+        76% {
+          transform: translateY(0) scale(1.03, 0.96);
+        }
+        88% {
+          transform: translateY(-10px) scale(0.99, 1.01);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      .glass {
+        fill: var(--glass);
+      }
+      .outline {
+        fill: none;
+        stroke: var(--fg);
+        stroke-width: 12;
+        stroke-linejoin: round;
+        stroke-linecap: round;
+      }
+      /* POKRYWKA: nieprzezroczysta (monety pod nią nie prześwitują); przy przelaniu odskakuje i spada na podłogę */
+      .lid rect {
+        fill: var(--bg);
+        stroke: var(--fg);
+        stroke-width: 12;
+      }
+      .lid.pop {
+        transform: rotate(-9.6deg);
+      }
+      .go .lid.pop {
+        animation: lidpop var(--ld) linear var(--lt) both;
+      }
+      @keyframes lidpop {
+        0% {
+          transform: translate(var(--lx), var(--ly)) rotate(0deg);
+        }
+        6% {
+          transform: translate(var(--lx), calc(var(--ly) - 30px)) rotate(-6deg);
+          animation-timing-function: cubic-bezier(0.2, 0.8, 0.4, 1);
+        }
+        40% {
+          transform: translate(var(--px), var(--py)) rotate(170deg);
+          animation-timing-function: cubic-bezier(0.5, 0, 1, 0.8);
+        }
+        88% {
+          transform: translate(0, 0) rotate(350.4deg) scale(1.04, 0.84);
+          animation-timing-function: ease-out;
+        }
+        95% {
+          transform: translate(0, -14px) rotate(351.6deg);
+        }
+        100% {
+          transform: translate(0, 0) rotate(350.4deg);
+        }
+      }
+      .thread {
+        stroke: var(--fg);
+        stroke-width: 6;
+        stroke-linecap: round;
+        opacity: 0.5;
+      }
+      .hl {
+        fill: var(--hl);
+      }
+      .coin .f {
+        fill: var(--acc);
+      }
+      .coin .r {
+        fill: none;
+        stroke: var(--bg);
+        stroke-width: 4;
+        opacity: 0.85;
+      }
+
+      /* moneta spada do słoika i ląduje z ugięciem */
+      .go .coin {
+        animation: fall 0.5s linear var(--t) both;
+      }
+      @keyframes fall {
+        0% {
+          transform: translate(0, var(--fy)) rotate(var(--fr));
+          animation-timing-function: cubic-bezier(0.55, 0, 1, 0.8);
+        }
+        80% {
+          transform: translate(0, 0) rotate(0) scale(1.14, 0.8);
+          animation-timing-function: ease-out;
+        }
+        91% {
+          transform: translate(0, -9px) scale(0.97, 1.04);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      /* moneta z przelania: spada na kopiec, przeskakuje przez brzeg i stacza się na podłogę */
+      .go .coin.sp {
+        animation: spill 1s linear var(--t) both;
+      }
+      @keyframes spill {
+        0% {
+          transform: translate(var(--ax), calc(var(--ay) - 1000px));
+          animation-timing-function: cubic-bezier(0.55, 0, 1, 0.8);
+        }
+        30% {
+          transform: translate(var(--ax), var(--ay)) scale(1.1, 0.85);
+          animation-timing-function: ease-out;
+        }
+        42% {
+          transform: translate(calc(var(--ax) * 0.8), calc(var(--ay) - 46px))
+            rotate(calc(var(--rd) * 120deg));
+          animation-timing-function: cubic-bezier(0.5, 0, 1, 0.9);
+        }
+        86% {
+          transform: translate(0, 0) rotate(calc(var(--rd) * 600deg))
+            scale(1.08, 0.86);
+          animation-timing-function: ease-out;
+        }
+        94% {
+          transform: translate(0, -12px) rotate(calc(var(--rd) * 700deg));
+        }
+        100% {
+          transform: rotate(calc(var(--rd) * 720deg));
+        }
+      }
+
+      /* NAKLEJKA z przekleństwem: wlatuje spoza karty i przykleja się krzywo */
+      .sticker {
+        position: absolute;
+        left: 540px;
+        top: 880px;
+        translate: -50% -50%;
+        rotate: -6deg;
+        padding: 6px 38px 18px;
+        border: 9px solid var(--fg);
+        border-radius: 22px;
+        background: var(--bg);
+        color: var(--fg);
+        box-shadow: 12px 12px 0 var(--fg);
+        font-size: 128px;
+        line-height: 1.1;
+        white-space: nowrap;
+      }
+      .go .sticker {
+        animation: slap 0.42s linear 0.95s both;
+      }
+      @keyframes slap {
+        0% {
+          opacity: 0;
+          transform: translate(820px, -520px) rotate(48deg) scale(1.9);
+        }
+        20% {
+          opacity: 1;
+        }
+        62% {
+          transform: translate(-10px, 6px) rotate(-3deg) scale(0.9);
+        }
+        82% {
+          transform: rotate(1.5deg) scale(1.04);
+        }
+        100% {
+          transform: none;
+        }
+      }
+
+      /* NAGŁÓWEK nad słoikiem: czyta się razem z naklejką */
+      .head {
+        position: absolute;
+        left: 72px;
+        right: 72px;
+        top: 160px;
+        text-align: center;
+        font-size: 72px;
+        line-height: 1;
+        white-space: nowrap;
+      }
+      .head span {
+        display: inline-block;
+        transform-origin: 30% 70%;
+      }
+      .go .head span {
+        animation: wbam 0.45s linear calc(0.45s + var(--i) * 0.12s) both;
+      }
+
+      /* RACHUNEK: zdanie „Gdyby kosztowało Cię złotówkę, …” i licznik złotówek */
+      .eq {
+        position: absolute;
+        left: 72px;
+        right: 72px;
+        top: 1288px;
+      }
+      .eq1 {
+        font-family: Figtree, "Helvetica Neue", Arial, sans-serif;
+        font-weight: 600;
+        letter-spacing: 0;
+        font-size: 60px;
+        line-height: 1.15;
+      }
+      .eq2 {
+        white-space: nowrap;
+        margin-top: 24px;
+        font-size: 340px;
+        line-height: 0.86;
+        letter-spacing: -0.03em;
+      }
+      .eq2 b {
+        display: inline-block;
+        text-align: right;
+        transform-origin: 30% 70%;
+      }
+      .eq2 .zl {
+        font-size: 0.5em;
+        letter-spacing: -0.012em;
+        margin-left: 0.14em;
+      }
+      .go .eq1 {
+        animation: skid 0.6s linear 1.2s both;
+      }
+      .go .eq2 {
+        animation: in 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) 1.35s both;
+      }
+      .go .eq2 b {
+        animation: bam 0.5s linear 5.3s both;
+      }
+      @keyframes skid {
+        0% {
+          transform: translateX(-1100px) skewX(-24deg);
+        }
+        62% {
+          transform: translateX(22px) skewX(10deg);
+        }
+        82% {
+          transform: translateX(-8px) skewX(-4deg);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      @keyframes bam {
+        0% {
+          transform: none;
+        }
+        35% {
+          transform: scale(1.16) rotate(-3deg);
+        }
+        70% {
+          transform: scale(0.96) rotate(1deg);
+        }
+        100% {
+          transform: none;
+        }
+      }
+
+      @keyframes wbam {
+        0% {
+          opacity: 0;
+          transform: scale(2.4) rotate(-8deg);
+        }
+        55% {
+          opacity: 1;
+          transform: scale(0.92) rotate(2deg);
+        }
+        100% {
+          opacity: 1;
+          transform: none;
+        }
+      }
+      .foot span:last-child {
+        color: var(--fg);
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <div
+        class="card"
+        id="card"
+        title="Kliknij albo naciśnij R, żeby odtworzyć animację od początku"
+      >
+        <div class="cam" id="cam">
+          <i class="ln v" style="left: 48px"></i
+          ><i class="ln v" style="left: 1031px"></i>
+          <i class="ln h" style="top: 126px"></i
+          ><i class="ln h" style="top: 1240px"></i
+          ><i class="ln h" style="top: 1806px"></i>
+
+          <div class="top in" style="--d: 0.05s">
+            <b class="h"><i data-mark></i>AI Wrapped</b><span id="year"></span>
+          </div>
+
+          <div class="jar" id="jar">
+            <svg viewBox="0 0 1080 1920" aria-hidden="true">
+              <!-- monety widać dopiero pod nagłówkiem (czarne na czarnych literach zasłaniały tekst) -->
+              <clipPath id="podNaglowkiem"><rect x="-300" y="128" width="1700" height="1900" /></clipPath>
+              <path class="glass" id="glassBack" />
+              <g id="coins" clip-path="url(#podNaglowkiem)"></g>
+              <g id="front">
+                <path class="hl" id="hl" />
+                <path class="outline" id="outline" />
+                <line class="thread" x1="306" y1="300" x2="774" y2="300" />
+              </g>
+              <g id="spills" clip-path="url(#podNaglowkiem)"></g>
+              <g id="lidPos" transform="translate(540 254)">
+                <g class="lid" id="lid">
+                  <rect x="-258" y="-24" width="516" height="48" rx="16" />
+                </g>
+              </g>
+            </svg>
+          </div>
+
+          <!-- nagłówek nad warstwą słoika: spadające monety przelatują za nim -->
+          <div class="head h" id="head"></div>
+
+          <div class="sticker h" id="sticker"></div>
+
+          <div class="eq h" id="eq">
+            <div class="eq1" id="eq1"></div>
+            <div class="eq2" id="eq2"><b id="sum"></b><span class="zl">zł</span></div>
+          </div>
+
+          <div class="foot in" style="--d: 6.9s">
+            <span id="user"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      (() => {
+        const $ = (id) => document.getElementById(id);
+        const q = new URLSearchParams(location.search),
+          card = $("card"),
+          cam = $("cam");
+        const D = window.DANE || {},
+          PW = D.powiedzonka || {};
+        const esc = (s) =>
+          String(s == null ? "" : s).replace(
+            /[&<>"]/g,
+            (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
+          );
+
+        // Zestawy kolorów: 1-4 ciemne (czarne tło i neon), 5-6 jaskrawe (neonowe tło, czarne rysunki i liczby). Domyślnie 5.
+        const NEON = {
+          1: "#D6FF2E",
+          2: "#FF4FA3",
+          3: "#FF6A2B",
+          4: "#3FE0FF",
+          5: "#FFD60A",
+          6: "#FF5FA8",
+        };
+        const p = NEON[+q.get("p")] ? +q.get("p") : 5,
+          neon = NEON[p];
+        const vars =
+          p >= 5
+            ? {
+                bg: neon,
+                fg: "#0A0A0A",
+                acc: "#0A0A0A",
+                ink: neon,
+                muted: "rgba(0,0,0,.75)",
+                line: "rgba(0,0,0,.22)",
+                glass: "rgba(255,255,255,.3)",
+                hl: "rgba(255,255,255,.78)",
+              }
+            : { acc: neon };
+        for (const k in vars) card.style.setProperty("--" + k, vars[k]);
+
+        // Liczby: do 9999 bez odstępu (jak w tekście „5110”), od 10 000 grupy z twardą spacją
+        const NB = "\u00a0";
+        const fmt = (n) => {
+          n = Math.round(+n || 0);
+          return n >= 10000 ? String(n).replace(/\B(?=(\d{3})+$)/g, NB) : String(n);
+        };
+
+        // DANE: pierwsze przekleństwo na naklejkę i jego liczba K (kwota = liczba tego jednego przekleństwa)
+        const kl = (PW.przeklenstwa || [])[0];
+        const K = Math.max(0, Math.round(+(kl && kl.liczba) || 0));
+        const slowo = kl && kl.tekst ? String(kl.tekst) : "";
+
+        $("year").textContent = "#" + (D.rok || "");
+        $("user").textContent = D.uzytkownik || "";
+        const st = $("sticker"),
+          head = $("head");
+        if (slowo && K > 0) st.textContent = slowo;
+        else {
+          st.style.display = "none";
+          head.style.display = "none"; // bez przekleństwa nagłówek nie ma do czego się odnosić
+        }
+        // zdanie nad kwotą: forma z DANE.plec (m / k), inaczej bezosobowo; ostatnie dwa słowa razem
+        const zdanie =
+          "Gdyby kosztowało Cię złotówkę, " +
+          (D.plec === "m"
+            ? "zapłaciłbyś:"
+            : D.plec === "k"
+              ? "zapłaciłabyś:"
+              : "rachunek wyniósłby:");
+        $("eq1").textContent = zdanie.replace(/ +(?=\S+$)/, NB);
+        const sum = $("sum");
+        sum.textContent = fmt(K);
+        head.innerHTML = "Twoje ulubione słowo"
+          .split(" ")
+          .map((w, i) => '<span style="--i:' + i + '">' + esc(w) + "</span>")
+          .join(" ");
+
+        // SŁOIK: obrys szkła, odblaski
+        const JAR =
+          "M306,278 L306,316 C306,350 250,352 250,402 L250,1056 Q250,1120 314,1120 L766,1120 Q830,1120 830,1056 L830,402 C830,352 774,350 774,316 L774,278";
+        $("glassBack").setAttribute("d", JAR + " Z");
+        $("outline").setAttribute("d", JAR);
+        $("hl").setAttribute(
+          "d",
+          "M282,450 a11,11 0 0 1 22,0 v500 a11,11 0 0 1 -22,0 Z" +
+            "M318,450 a5,5 0 0 1 10,0 v170 a5,5 0 0 1 -10,0 Z" +
+            "M790,880 a7,7 0 0 1 14,0 v130 a7,7 0 0 1 -14,0 Z",
+        );
+
+        // MONETY: stałe losowanie (ten sam słoik przy każdym otwarciu)
+        let seed = 20261219;
+        const rnd = () => {
+          seed |= 0;
+          seed = (seed + 0x6d2b79f5) | 0;
+          let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+        // dozwolony zakres środków monet w rzędzie y: brzuch, ramiona, szyjka, kopiec nad brzegiem
+        const range = (y) => {
+          if (y >= 402) return [292, 788];
+          if (y >= 318) {
+            const t = (402 - y) / 84;
+            return [292 + t * 46, 788 - t * 46];
+          }
+          if (y >= 232) return [338, 742];
+          const hw = 204 * Math.sqrt(Math.max(0, 1 - ((232 - y) / 86) ** 2));
+          return [540 - hw, 540 + hw];
+        };
+        const inCorner = (x, y) => {
+          // dno ma zaokrąglone rogi: środek monety musi mieścić się w łuku
+          const cy = 1058,
+            rad = 26;
+          if (y <= cy) return true;
+          if (x < 318) return (x - 318) ** 2 + (y - cy) ** 2 <= rad * rad;
+          if (x > 762) return (x - 762) ** 2 + (y - cy) ** 2 <= rad * rad;
+          return true;
+        };
+        const body = [],
+          heap = [];
+        let row = 0;
+        for (let y = 1082; y >= 160; y -= 36, row++) {
+          const [xl, xr] = range(y);
+          if (xr - xl < 20) continue;
+          const n = Math.max(1, Math.floor((xr - xl) / 58) + 1);
+          const step = n > 1 ? (xr - xl) / (n - 1) : 0;
+          for (let i = 0; i < n; i++) {
+            const off = row % 2 && n > 2 ? (i === n - 1 ? -step / 2 : step / 2) : 0;
+            let x = (n > 1 ? xl + i * step : (xl + xr) / 2) + off + (rnd() - 0.5) * 16;
+            let yy = y + (rnd() - 0.5) * 12;
+            x = Math.max(xl, Math.min(xr, x));
+            if (!inCorner(x, yy)) continue;
+            const r = 30 + rnd() * 6;
+            const tilt = rnd() < 0.3;
+            const c = {
+              x,
+              y: yy,
+              r,
+              ry: tilt ? r * (0.34 + rnd() * 0.26) : r,
+              rot: tilt ? (rnd() - 0.5) * 70 : 0,
+              k: yy + rnd() * 34,
+            };
+            (y >= 402 ? body : heap).push(c);
+          }
+        }
+        body.sort((a, b) => b.k - a.k);
+        heap.sort((a, b) => b.k - a.k);
+
+        // ile monet w słoiku: K >= 20 pełny słoik z kopcem i przelaniem; 0 < K < 20 część; K = 0 pusty
+        const FULL = K >= 20;
+        const inJar = FULL
+          ? body.concat(heap)
+          : body.slice(0, Math.round((body.length * K) / 20));
+        const coinSVG = (c) =>
+          '<ellipse class="f" rx="' +
+          c.r.toFixed(1) +
+          '" ry="' +
+          c.ry.toFixed(1) +
+          '"/><ellipse class="r" rx="' +
+          (c.r * 0.7).toFixed(1) +
+          '" ry="' +
+          (c.ry * 0.7).toFixed(1) +
+          '"/>';
+        // chwile lądowania: liczba monet w słoiku rośnie jak licznik złotówek (p^A), najpierw pojedynczo, potem lawiną
+        const S = 1.5,
+          DUR = 3.8,
+          A = 1.7,
+          FALL = 0.5;
+        const N = inJar.length;
+        $("coins").innerHTML = inJar
+          .map((c, i) => {
+            const land = S + DUR * Math.pow((i + 1) / N, 1 / A);
+            return (
+              '<g transform="translate(' +
+              c.x.toFixed(1) +
+              " " +
+              c.y.toFixed(1) +
+              ')"><g class="coin" style="--t:' +
+              (land - FALL).toFixed(3) +
+              "s;--fy:" +
+              -(c.y + 260).toFixed(0) +
+              "px;--fr:" +
+              ((rnd() - 0.5) * 360).toFixed(0) +
+              'deg"><g transform="rotate(' +
+              c.rot.toFixed(1) +
+              ')">' +
+              coinSVG(c) +
+              "</g></g></g>"
+            );
+          })
+          .join("");
+
+        // POKRYWKA: przy przelaniu odskakuje tuż przed pierwszą monetą, która wystaje ponad szyjkę,
+        // i ląduje w 6,2 s krzywo na podłodze przed słoikiem (prawy koniec opiera się o monetę w x 922)
+        const LID = { x: 770, y: 1053 },
+          LAND = 6.2;
+        if (FULL) {
+          let first = Infinity;
+          inJar.forEach((c, i) => {
+            if (c.y - c.r < 228) first = Math.min(first, S + DUR * Math.pow((i + 1) / N, 1 / A));
+          });
+          const lt = Math.min(4.9, first - 0.2),
+            lid = $("lid");
+          $("lidPos").setAttribute("transform", "translate(" + LID.x + " " + LID.y + ")");
+          lid.classList.add("pop");
+          const set = (k, v) => lid.style.setProperty("--" + k, v);
+          set("lt", lt.toFixed(3) + "s");
+          set("ld", ((LAND - lt) / 0.88).toFixed(3) + "s");
+          set("lx", 540 - LID.x + "px");
+          set("ly", 254 - LID.y + "px");
+          set("px", 960 - LID.x + "px");
+          set("py", -150 - LID.y + "px");
+        }
+
+        // PRZELANIE: monety spadają na kopiec przy brzegu i staczają się na podłogę po obu stronach słoika
+        // (prawe lądują, zanim spadnie na nie pokrywka)
+        const SPILL = FULL
+          ? [
+              // x, y końcowe, r, ry (płaska = leży), skąd z brzegu, kierunek obrotu, start
+              { x: 152, y: 1109, r: 34, ry: 11, sx: 330, sy: 214, rd: -1, t: 5.25 },
+              { x: 205, y: 1086, r: 34, ry: 34, sx: 336, sy: 200, rd: -1, t: 5.38 },
+              { x: 146, y: 1095, r: 32, ry: 10, sx: 330, sy: 212, rd: -1, t: 5.5 },
+              { x: 922, y: 1086, r: 34, ry: 34, sx: 748, sy: 204, rd: 1, t: 5.1 },
+              { x: 968, y: 1109, r: 34, ry: 11, sx: 752, sy: 214, rd: 1, t: 5.18 },
+              { x: 990, y: 1095, r: 31, ry: 10, sx: 746, sy: 210, rd: 1, t: 5.26 },
+            ]
+          : [];
+        $("spills").innerHTML = SPILL.map(
+          (c) =>
+            '<g transform="translate(' +
+            c.x +
+            " " +
+            c.y +
+            ')"><g class="coin sp" style="--t:' +
+            c.t +
+            "s;--ax:" +
+            (c.sx - c.x) +
+            "px;--ay:" +
+            (c.sy - c.y) +
+            "px;--rd:" +
+            c.rd +
+            '">' +
+            coinSVG({ r: c.r, ry: c.ry }) +
+            "</g></g>",
+        ).join("");
+
+        // LICZNIK ZŁOTÓWEK: rośnie p^A, tak jak przybywa monet; staje na K w chwili ostatniej monety
+        let run = 0;
+        function counter() {
+          const id = ++run,
+            t0 = performance.now();
+          sum.style.minWidth = "";
+          sum.textContent = fmt(K);
+          sum.style.minWidth = sum.offsetWidth + "px";
+          (function frame(now) {
+            if (id !== run) return;
+            const pr = Math.max(0, Math.min(1, ((now - t0) / 1000 - S) / DUR));
+            sum.textContent = fmt(K * Math.pow(pr, A));
+            if (pr < 1) requestAnimationFrame(frame);
+          })(t0);
+        }
+
+        // UKŁAD: rachunek i naklejka mieszczą się w swoich polach
+        function layout() {
+          const fit = (el, start, min, w) => {
+            let fs = start;
+            el.style.fontSize = fs + "px";
+            while (el.scrollWidth > w && fs > min) el.style.fontSize = --fs + "px";
+          };
+          sum.style.minWidth = "";
+          fit($("eq2"), 340, 120, 936);
+          if (slowo) {
+            st.style.fontSize = "128px";
+            let fs = 128;
+            while (st.offsetWidth > 540 && fs > 60) st.style.fontSize = --fs + "px";
+          }
+        }
+        layout();
+        if (document.fonts) document.fonts.ready.then(layout);
+
+        card.addEventListener("play", counter);
+
+        /* KAMERA. shot(x, y, zoom, obrót) ustawia kamerę tak, żeby punkt (x, y) karty był na środku kadru. */
+        const KAM = q.has("k") ? +q.get("k") || 0 : 1;
+        if (KAM !== 1) return;
+        const shot = (x, y, z, r = 0) =>
+          `translate(540px,960px) rotate(${r}deg) scale(${z}) translate(${-x}px,${-y}px)`;
+        const FULLV = shot(540, 960, 1, 0);
+        const cy = (y, z) => Math.max(960 / z, Math.min(1920 - 960 / z, y));
+        const EO = "cubic-bezier(.2,.8,.2,1)",
+          IO = "cubic-bezier(.6,0,.4,1)",
+          BACK = "cubic-bezier(.3,1.4,.5,1)",
+          LIN = "linear";
+        let anim = null;
+        card.addEventListener("play", () => {
+          if (anim) anim.cancel();
+          // bez monet (K = 0) nie ma przelania: kamera tylko odjeżdża do pełnego kadru
+          const P = FULL
+            ? [
+                [0, shot(540, cy(760, 1.3), 1.3, -2.5), EO],
+                [1.5, shot(540, cy(820, 1.22), 1.22, -1.2), IO],
+                [2.2, shot(540, cy(960, 1.06), 1.06, 0), LIN],
+                [5.3, shot(540, cy(980, 1.08), 1.08, 0.6), EO],
+                [5.5, shot(540, cy(520, 1.45), 1.45, -2.5), LIN],
+                [5.8, shot(540, cy(550, 1.42), 1.42, -2), IO],
+                [6.3, shot(540, cy(900, 1.12), 1.12, 0.6), BACK],
+                [6.9, FULLV, LIN],
+              ]
+            : [
+                [0, shot(540, cy(760, 1.3), 1.3, -2.5), EO],
+                [1.5, shot(540, cy(820, 1.22), 1.22, -1.2), IO],
+                [2.4, shot(540, cy(960, 1.1), 1.1, 0), BACK],
+                [6.4, FULLV, LIN],
+              ];
+          const total = P[P.length - 1][0];
+          anim = cam.animate(
+            P.map(([t, tr, e]) => ({ transform: tr, offset: t / total, easing: e })),
+            { duration: total * 1000, fill: "both" },
+          );
+        });
+      })();
+    </script>
+    <script src="base.js"></script>
+  </body>
+</html>

@@ -1,0 +1,833 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AI Wrapped: porównanie z innymi</title>
+    <script>
+      (function () {
+        var d = new URLSearchParams(location.search).get("d");
+        document.write(
+          '<script src="' + (d ? "dane-" + d : "dane") + '.js"><\/script>',
+        );
+      })();
+    </script>
+    <link rel="stylesheet" href="fonts.css" />
+    <link rel="stylesheet" href="base.css" />
+    <style>
+      /* KARTA PORÓWNANIE Z INNYMI (D-2026-12-18-05). Układ karty Polecenia dziennie (polecenia.html, kopia Tokenów bez kapsuły
+   i bez trzech liczb na dole): nagłówek nad panelem, panel z wielką liczbą, tekst w trzech blokach, stopka.
+   Karta istnieje tylko po zgodzie użytkownika: dane z window.DANE.porownanie (bin/porownaj.py → zloz_karty.py --porownanie):
+     naglowek       nagłówek karty nad panelem, stoi od pierwszej klatki
+     tryb           "procent" (od 100 uczestników): wielka liczba „top 3%” (top_procent, licznik od zera, nigdy powyżej wyniku);
+                    "miejsce" (mniej uczestników): wielka liczba „4.” (miejsce) z podpisem „miejsce”
+     wariant        {etykieta, tytul, tresc}: tekst z dane/teksty.json pokazany dosłownie, każde pole w osobnym bloku;
+                    status „do akceptu” (tekst miejsca) widać tylko w danych
+     pokaz          false przy słabym wyniku (top powyżej 50%): karta nic nie pokazuje, jak bez danych
+   Na karcie są tylko teksty z DANE i podpis „miejsce” potrzebny do zrozumienia liczby (D-2026-12-19-53).
+   Bez DANE.porownanie (albo z pokaz = false) karta nic nie udaje: zostaje pusta (pasek serii i stopka). ?probka pokazuje wtedy
+   dane przykładowe do podglądu (?probka=miejsce: tryb miejsce); z prawdziwym, pokazywanym porównaniem ?probka nic nie zmienia.
+   Pionowo jak na Polecenia: nagłówek, panel (540 px) i tekst dzielą miejsce między liniami 126 i 1806 px; wysokość pola tekstu
+   wychodzi z tekstu (od 600 px), reszta idzie w cztery równe odstępy (do 60 px, nadwyżka do pola tekstu).
+   Liczba rośnie do 360 px, aż liczba z podpisem zajmie ok. 80% szerokości panelu; stoi na środku panelu.
+
+   Adres:
+     ?p=1..6  zestaw kolorów (domyślnie 5: jaskrawy żółty, odwrócony; sąsiednie karty Typ i końcowa mają 2, róż na czerni),
+     ?k=0..2  prowadzenie kamery (domyślnie 1),
+     ?d=nazwa plik danych dane-<nazwa>.js,
+     ?static  gotowy kadr bez animacji,
+     ?probka  dane przykładowe, gdy brak porównania do pokazania.
+
+   ANIMACJA (wszystkie prowadzenia): nagłówek i panel stoją od pierwszej klatki;
+     0,3-1,8 s   licznik wielkiej liczby leci od zera do wyniku (rozmyty w biegu), bez przestrzelenia;
+     3,9 s       tekst wjeżdża jak powiadomienie z gry (k=0 i k=2: 3,4 s): ikona, pasek, słowa po kolei, nazwa z zakreśleniem;
+     8,6 s       stopka (k=0 i k=2: 5,6 s), 0,4 s później jedno trzęsienie karty; pełny kadr stoi do końca (13 s).
+   KAMERA (warstwa .cam):
+     k=1 (domyślne): od pierwszej klatki nagłówek i panel z licznikiem (zoom do 1,08, obrót -1°), 3,6-4,5 s zjazd na tekst,
+         kamera trzyma cały blok tekstu do 7,6 s, 7,6-8,4 s odjazd z odbiciem do pełnego kadru.
+     k=2: pełny kadr, cięcie na wielką liczbę pod koniec licznika (cała liczba w kadrze), lekki najazd na blok tekstu.
+     k=0 bez kamery. */
+      .card {
+        --bg: #0a0a0a;
+        --fg: #fff;
+        --acc: #ffd60a;
+        --ink: #0a0a0a;
+        --muted: rgba(255, 255, 255, 0.56);
+        --line: rgba(255, 255, 255, 0.15);
+        --box: rgba(255, 255, 255, 0.045);
+        --btnfg: #fff;
+        --g1: -1s;
+        --g2: 3.9s;
+        --g4: 8.75s;
+        --gf: 8.6s;
+        color: var(--fg);
+      }
+      .cam {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1080px;
+        height: 1920px;
+        transform-origin: 0 0;
+        will-change: transform;
+      }
+      .pusta .hdr,
+      .pusta .panel,
+      .pusta .ach {
+        display: none;
+      }
+
+      /* Trzęsienie całej karty: raz, po wejściu stopki */
+      .card.go {
+        animation: shake 0.3s linear calc(var(--g4) + 0.25s);
+      }
+      @keyframes shake {
+        0%,
+        100% {
+          translate: 0 0;
+          rotate: 0deg;
+        }
+        15% {
+          translate: -12px 7px;
+          rotate: -0.7deg;
+        }
+        35% {
+          translate: 10px -6px;
+          rotate: 0.6deg;
+        }
+        55% {
+          translate: -7px 4px;
+          rotate: -0.3deg;
+        }
+        75% {
+          translate: 4px -2px;
+        }
+      }
+
+      /* NAGŁÓWEK nad panelem (jak na karcie Polecenia dziennie) */
+      .hdr {
+        position: absolute;
+        left: 72px;
+        right: 72px;
+        top: 126px;
+        height: 330px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+      }
+      .hdr .tl {
+        font-size: 72px;
+        line-height: 1.06;
+        color: var(--acc);
+        text-wrap: balance;
+      }
+
+      /* PANEL: sama wielka liczba; stoi od pierwszej klatki (--g1 ujemne) */
+      .panel {
+        top: 456px;
+        height: 540px;
+        transform-origin: 50% 100%;
+      }
+      .go .panel {
+        animation: drop 0.95s linear calc(var(--g1) + 0.15s) both;
+      }
+      @keyframes drop {
+        0% {
+          transform: translateY(-760px) rotate(-7deg);
+        }
+        45% {
+          transform: translateY(0) rotate(0) scale(1.05, 0.88);
+        }
+        60% {
+          transform: translateY(-46px) rotate(1.6deg) scale(0.97, 1.05);
+        }
+        76% {
+          transform: translateY(0) scale(1.03, 0.95);
+        }
+        88% {
+          transform: translateY(-10px) scale(0.99, 1.01);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      .badge {
+        right: 34px;
+        top: 34px;
+      }
+      .go .badge {
+        animation: coin 1s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--g1) + 0.7s)
+          both;
+      }
+      @keyframes coin {
+        from {
+          transform: rotateY(900deg) scale(0.2);
+        }
+      }
+      .num {
+        position: absolute;
+        left: 52px;
+        right: 52px;
+        top: 50%;
+        translate: 0 -50%;
+        display: flex;
+        align-items: flex-end;
+        gap: 26px;
+      }
+      .num b {
+        font-size: 360px;
+        line-height: 0.86;
+        letter-spacing: -0.03em;
+        white-space: nowrap;
+      }
+      .num b .pre {
+        font-size: 0.42em;
+        letter-spacing: -0.01em;
+        margin-right: 0.12em;
+      }
+      /* licznik leci jak licznik paliwa: rozmyty w biegu, ostry po zatrzymaniu */
+      .go .num b {
+        animation:
+          roll var(--cd, 1.5s) cubic-bezier(0.5, 0, 0.9, 0.6) var(--c1s, 0.3s)
+            both,
+          glitch 4.8s steps(1) calc(var(--g4) + 1.5s) infinite;
+      }
+      @keyframes roll {
+        0% {
+          filter: blur(7px);
+          transform: translateY(-14px) scaleY(1.12);
+        }
+        40% {
+          filter: blur(5px);
+          transform: translateY(6px) scaleY(1.06);
+        }
+        80% {
+          filter: blur(1.5px);
+          transform: translateY(-3px);
+        }
+        100% {
+          filter: none;
+          transform: none;
+        }
+      }
+      @keyframes glitch {
+        0%,
+        92%,
+        100% {
+          translate: 0;
+          text-shadow: none;
+        }
+        93% {
+          translate: -9px;
+          text-shadow: 12px 0 0 #fff;
+        }
+        95% {
+          translate: 7px;
+          text-shadow: -12px 0 0 #fff;
+        }
+        97% {
+          translate: -3px;
+          text-shadow: none;
+        }
+      }
+      .num p {
+        font-size: 48px;
+        line-height: 1.02;
+        padding-bottom: 22px;
+      }
+      /* TEKST: powiadomienie z gry, trzy bloki */
+      .ach {
+        position: absolute;
+        left: 72px;
+        right: 72px;
+        top: 1036px;
+        height: 736px;
+        display: flex;
+        flex-direction: column;
+        padding: 34px 48px 38px;
+        border-radius: 40px;
+        border: 3px solid var(--acc);
+        background: var(--box);
+      }
+      .go .ach {
+        animation: toast 0.62s linear var(--g2) both;
+      }
+      @keyframes toast {
+        0% {
+          opacity: 0;
+          transform: translateX(1100px) skewX(-18deg);
+        }
+        55% {
+          opacity: 1;
+          transform: translateX(-34px) skewX(6deg);
+        }
+        75% {
+          transform: translateX(12px) skewX(-2deg);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      .go .ach::after {
+        content: "";
+        position: absolute;
+        inset: -3px;
+        border-radius: 40px;
+        border: 3px solid var(--acc);
+        animation: ring 0.7s ease-out calc(var(--g2) + 0.45s) both;
+        pointer-events: none;
+      }
+      @keyframes ring {
+        from {
+          opacity: 1;
+          transform: scale(1);
+        }
+        to {
+          opacity: 0;
+          transform: scale(1.08, 1.25);
+        }
+      }
+      .ah {
+        display: flex;
+        align-items: center;
+        gap: 22px;
+      }
+      .hex {
+        flex: none;
+        width: 66px;
+        height: 74px;
+        clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+        background: var(--acc);
+        display: grid;
+        place-items: center;
+      }
+      .hex .mark {
+        width: 30px;
+        height: 30px;
+        fill: var(--ink);
+      }
+      .go .hex {
+        animation: coin 0.9s cubic-bezier(0.2, 0.8, 0.2, 1)
+          calc(var(--g2) + 0.2s) both;
+      }
+      .bar {
+        height: 10px;
+        border-radius: 5px;
+        background: var(--line);
+        flex: 1;
+        overflow: hidden;
+      }
+      .bar i {
+        display: block;
+        height: 100%;
+        background: var(--acc);
+        transform-origin: 0 50%;
+      }
+      .go .bar i {
+        animation: fill 0.9s cubic-bezier(0.6, 0, 0.3, 1)
+          calc(var(--g2) + 0.35s) both;
+      }
+      @keyframes fill {
+        from {
+          transform: scaleX(0);
+        }
+      }
+      .foot span:last-child {
+        color: var(--fg);
+        font-weight: 600;
+      }
+      .tw {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        align-items: center;
+      }
+      .txt {
+        width: 100%;
+        font-size: 66px;
+        line-height: 1.3;
+        font-weight: 500;
+        color: var(--fg);
+        overflow-wrap: break-word;
+      }
+      .txt > div + div {
+        margin-top: 1.1em;
+      }
+      .lab {
+        color: var(--muted);
+        font-weight: 600;
+        text-wrap: pretty;
+      }
+      .ttl {
+        text-wrap: balance;
+        line-height: 1.22;
+      }
+      .tr {
+        text-wrap: pretty;
+      }
+      .go .txt .w {
+        animation: word 0.32s ease-out calc(var(--g2) + 0.5s + var(--i) * 0.034s)
+          both;
+      }
+      @keyframes word {
+        0% {
+          opacity: 0;
+          text-shadow: 0 0 22px var(--acc);
+        }
+        50% {
+          opacity: 1;
+        }
+        100% {
+          text-shadow: none;
+        }
+      }
+      /* nazwa: zakreślenie w kolorze karty, potem błysk */
+      .tt {
+        font-family: "Bricolage Grotesque", "Arial Black", Arial, sans-serif;
+        font-weight: 700;
+        letter-spacing: -0.012em;
+        color: var(--ink);
+        padding: 0 0.16em;
+        border-radius: 0.16em;
+        -webkit-box-decoration-break: clone;
+        box-decoration-break: clone;
+        background-color: var(--acc);
+        background-image: linear-gradient(
+          105deg,
+          transparent 35%,
+          rgba(255, 255, 255, 0.75) 50%,
+          transparent 65%
+        );
+        background-size: 300% 100%;
+        background-position: 100% 0;
+        background-repeat: no-repeat;
+      }
+      .go .tt {
+        animation:
+          mark 0.45s cubic-bezier(0.6, 0, 0.3, 1) var(--tm) both,
+          shine 0.8s ease-in-out calc(var(--tm) + 0.5s) both;
+      }
+      @keyframes mark {
+        0% {
+          opacity: 0;
+          color: var(--fg);
+          background-color: transparent;
+        }
+        25% {
+          opacity: 1;
+        }
+        60% {
+          color: var(--ink);
+          background-color: var(--acc);
+          box-shadow: 0 0 0 10px color-mix(in srgb, var(--acc) 40%, transparent);
+        }
+        100% {
+          box-shadow: none;
+        }
+      }
+      @keyframes shine {
+        from {
+          background-position: 100% 0;
+        }
+        to {
+          background-position: 0 0;
+        }
+      }
+
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <div
+        class="card"
+        id="card"
+        title="Kliknij albo naciśnij R, żeby odtworzyć animację od początku"
+      >
+        <div class="cam" id="cam">
+          <i class="ln v" style="left: 48px"></i
+          ><i class="ln v" style="left: 1031px"></i>
+          <i class="ln h" style="top: 126px"></i
+          ><i class="ln h" style="top: 1806px"></i>
+
+          <div class="top in" style="--d: calc(var(--g1) + 0.05s)">
+            <b class="h"><i data-mark></i>AI Wrapped</b
+            ><span id="year"></span>
+          </div>
+
+          <div class="hdr in" id="hdr" style="--d: calc(var(--g1) + 0.05s)">
+            <div class="tl h" id="hl"></div>
+          </div>
+
+          <div class="panel" id="panel">
+            <div class="badge"><i data-mark></i></div>
+            <div class="num">
+              <b class="h" id="big"
+                ><span class="pre" id="pre"></span
+                ><span id="nBig" data-dur="1500"></span
+                ><span id="suf"></span
+              ></b>
+              <p class="h" id="unit"></p>
+            </div>
+          </div>
+
+          <div class="ach" id="ach">
+            <div class="ah">
+              <div class="hex"><i data-mark></i></div>
+              <div class="bar"><i></i></div>
+            </div>
+            <div class="tw" id="tw"><div class="txt" id="txt"></div></div>
+          </div>
+
+          <div class="foot in" style="--d: var(--gf)">
+            <span id="user"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      (() => {
+        const $ = (id) => document.getElementById(id);
+        const q = new URLSearchParams(location.search),
+          card = $("card"),
+          cam = $("cam");
+        const D = window.DANE || {};
+        const esc = (s) =>
+          String(s == null ? "" : s).replace(
+            /[&<>"]/g,
+            (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
+          );
+
+        // DANE PRZYKŁADOWE: tylko z ?probka i tylko gdy w danych nie ma porównania (podgląd karty, nic nie udaje)
+        const PROBKA = {
+          procent: {
+            tryb: "procent",
+            uczestnicy: 1240,
+            miejsce: 31,
+            procent_wyzej: 97.5,
+            top_procent: 3,
+            tekst: "top 3%",
+            naglowek: "Jak Ci poszło w porównaniu do innych?",
+            wariant: {
+              etykieta: "Jesteś w top 3% użytkowników.",
+              tytul: "Brawo.",
+              tresc: "Ty masz medal, inni mają życie.",
+              status: "zatwierdzony",
+            },
+          },
+          miejsce: {
+            tryb: "miejsce",
+            uczestnicy: 30,
+            miejsce: 4,
+            procent_wyzej: 86.6,
+            top_procent: 14,
+            tekst: "4. miejsce na 30",
+            naglowek: "Jak Ci poszło w porównaniu do innych?",
+            wariant: {
+              etykieta: "Jesteś na 4. miejscu wśród 30 użytkowników.",
+              tytul: "Brawo.",
+              tresc: "No i patrz od razu dostajesz medal!",
+              status: "zatwierdzony",
+            },
+          },
+        };
+        // porównanie do pokazania: jest w danych i nie ma pokaz = false (słaby wynik, top powyżej 50%)
+        const PD = D.porownanie && D.porownanie.pokaz !== false ? D.porownanie : null;
+        const P =
+          PD ||
+          (q.has("probka") ? PROBKA[q.get("probka") === "miejsce" ? "miejsce" : "procent"] : null);
+
+        // Zestawy kolorów: 1-4 ciemne (czarne tło i neon), 5-6 jaskrawe (neonowe tło i czarny panel). Domyślnie 5.
+        const NEON = {
+          1: "#D6FF2E",
+          2: "#FF4FA3",
+          3: "#FF6A2B",
+          4: "#3FE0FF",
+          5: "#FFD60A",
+          6: "#FF5FA8",
+        };
+        const p = NEON[+q.get("p")] ? +q.get("p") : 5,
+          neon = NEON[p];
+        const vars =
+          p >= 5
+            ? {
+                bg: neon,
+                fg: "#0A0A0A",
+                acc: "#0A0A0A",
+                ink: neon,
+                muted: "rgba(0,0,0,.75)",
+                line: "rgba(0,0,0,.22)",
+                box: "rgba(255,255,255,.22)",
+                btnfg: "#0A0A0A",
+              }
+            : { acc: neon };
+        for (const k in vars) card.style.setProperty("--" + k, vars[k]);
+
+        // Oś czasu: nagłówek i panel stoją od pierwszej klatki w każdym prowadzeniu (g1 < 0), c1 = start licznika w ms,
+        // g2 tekst, gf stopka, g4 podstawa trzęsienia karty (trzęsie się w g4 + 0,25 s)
+        const K = q.has("k") ? +q.get("k") || 0 : 1;
+        const TL = {
+          0: { g1: -1.0, g2: 3.4, gf: 5.6, g4: 5.75, c1: 300 },
+          1: { g1: -1.0, g2: 3.9, gf: 8.6, g4: 8.75, c1: 300 },
+          2: { g1: -1.0, g2: 3.4, gf: 5.6, g4: 5.75, c1: 300 },
+        };
+        const T = TL[K] || TL[0];
+        const CDUR = 1500;
+        ["g1", "g2", "gf", "g4"].forEach((k) =>
+          card.style.setProperty("--" + k, T[k] + "s"),
+        );
+        card.style.setProperty("--c1s", T.c1 / 1000 + "s");
+        card.style.setProperty("--cd", CDUR / 1000 + "s");
+
+        const rok = D.rok || "";
+        $("year").textContent = "#" + rok;
+        $("user").textContent = D.uzytkownik || "";
+
+        // BRAK PORÓWNANIA DO POKAZANIA: karta pusta (pasek serii i stopka), nic nie udaje
+        if (!P) {
+          card.classList.add("pusta");
+          console.warn(
+            (D.porownanie ? "DANE.porownanie.pokaz = false (słaby wynik)" : "Brak DANE.porownanie") +
+              ": karta pusta. Podgląd na danych przykładowych: ?probka albo ?probka=miejsce.",
+          );
+          return;
+        }
+
+        const NB = "\u00a0";
+        // łamanie: liczba trzyma się słów obok, krótkie przyimki i spójniki łączą się z następnym słowem
+        const glue = (s) => {
+          s = String(s)
+            .replace(/[«»]/g, "")
+            .replace(/ +(?=[\d])/g, NB)
+            .replace(/(\d[\d,.%]*) +/g, "$1" + NB);
+          for (let k = 0; k < 2; k++)
+            s = s.replace(
+              /(^|[ \u00a0„(])(w|z|i|a|o|u|na|ze|do|od|po|za|we|że) +/gi,
+              "$1$2" + NB,
+            );
+          return s;
+        };
+        // ostatnie dwa słowa razem: żadne słowo nie zostaje samo w ostatniej linii
+        const tail = (s) => glue(s).replace(/ +(?=\S+$)/, NB);
+
+        const tryb = P.tryb === "miejsce" ? "miejsce" : "procent";
+        const M = +P.miejsce || 0;
+
+        // NAGŁÓWEK z danych nad panelem; PANEL: wielka liczba
+        $("hl").textContent = tail(P.naglowek || "");
+        const nBig = $("nBig");
+        nBig.dataset.start = T.c1;
+        if (tryb === "procent") {
+          const top = +P.top_procent || 0;
+          $("pre").textContent = "top";
+          nBig.dataset.count = top;
+          if (!Number.isInteger(top)) nBig.dataset.dec = 1;
+          $("suf").textContent = "%";
+          $("unit").textContent = "";
+        } else {
+          $("pre").style.display = "none";
+          nBig.dataset.count = M;
+          $("suf").textContent = ".";
+          $("unit").textContent = "miejsce";
+        }
+
+        // TEKST: trzy bloki z danych, dosłownie; nazwa wyróżniona
+        const v = P.wariant || {};
+        let wi = 0;
+        const words = (s) =>
+          tail(s)
+            .split(/([ \t\n]+)/)
+            .map((x) =>
+              /^[ \t\n]+$/.test(x) || !x
+                ? x
+                : '<span class="w" style="--i:' + wi++ + '">' + esc(x) + "</span>",
+            )
+            .join("");
+        const blocks = [];
+        if (v.etykieta) blocks.push('<div class="lab">' + words(v.etykieta) + "</div>");
+        if (v.tytul) {
+          const tmIdx = wi;
+          wi += 3;
+          blocks.push(
+            '<div class="ttl"><span class="tt" id="tt" style="--tm:calc(var(--g2) + 0.5s + ' +
+              tmIdx * 0.034 +
+              's)">' +
+              esc(tail(v.tytul)) +
+              "</span></div>",
+          );
+        }
+        if (v.tresc) blocks.push('<div class="tr">' + words(v.tresc) + "</div>");
+        $("txt").innerHTML = blocks.join("");
+
+        // UKŁAD (jak na karcie Polecenia dziennie): liczba, potem nagłówek, panel i tekst między liniami 126 i 1806 px
+        function layout() {
+          const TOP = 126,
+            BOT = 1806,
+            PH = 540;
+          const hdr = $("hdr"),
+            panel = $("panel"),
+            ach = $("ach"),
+            big = $("big"),
+            unit = $("unit"),
+            num = big.parentNode;
+
+          // 1. Liczba: rośnie do 360 px, aż liczba z podpisem zajmie ok. 80% szerokości panelu (nie wychodzi poza panel)
+          const setN = (f) => {
+            big.style.fontSize = f + "px";
+            unit.style.paddingBottom = Math.round(f * 0.076) + "px";
+          };
+          let nf = 360;
+          setN(nf);
+          const szer = () => big.offsetWidth + (unit.textContent ? 26 + unit.offsetWidth : 0);
+          while (nf > 150 && (szer() > 0.8 * panel.offsetWidth || num.scrollWidth > num.clientWidth))
+            setN((nf -= 5));
+
+          // 2. Miejsce: nagłówek, panel 540 px, pole tekstu; minimalne odstępy 27 + 27 + 40 + 34
+          const hc = $("hl").offsetHeight;
+          const amax = BOT - TOP - hc - PH - (27 + 27 + 40 + 34);
+          ach.style.height = amax + "px";
+
+          // 3. Tekst: od 66 px w dół, aż zmieści się w największym polu (próg 38 px)
+          const tw = $("tw"),
+            txt = $("txt");
+          const chrome = ach.offsetHeight - tw.clientHeight; // ramka, odstępy i rząd z ikoną
+          let fs = 66;
+          txt.style.fontSize = fs + "px";
+          // zakreślenie nazwy wystaje za prawy brzeg pola
+          const wide = () => {
+            const r = txt.getBoundingClientRect().right,
+              sc = card.getBoundingClientRect().width / 1080;
+            return [...txt.querySelectorAll(".tt")].some((e) =>
+              [...e.getClientRects()].some((q) => q.right > r - 24 * sc),
+            );
+          };
+          // słowo sklejone twardymi spacjami nie łamie się w środku
+          const broken = () => [...txt.querySelectorAll(".w")].some((e) => e.getClientRects().length > 1);
+          // żadna linia bloku wielolinijkowego nie ma jednego słowa (ani pierwsza, ani ostatnia)
+          const lonely = () =>
+            [...txt.children].some((blk) => {
+              const lines = [];
+              for (const e of blk.querySelectorAll(".w")) {
+                const r = e.getClientRects()[0];
+                if (!r) continue;
+                const y = (r.top + r.bottom) / 2,
+                  n = e.textContent.split(/[\s\u00a0]+/).filter(Boolean).length;
+                const l = lines.find((x) => Math.abs(x.y - y) < r.height / 2);
+                if (l) l.n += n;
+                else lines.push({ y, n });
+              }
+              return lines.length > 1 && lines.some((l) => l.n < 2);
+            });
+          while ((txt.offsetHeight + 70 > tw.clientHeight || wide() || broken() || lonely()) && fs > 38)
+            txt.style.fontSize = --fs + "px";
+
+          // 4. Wysokość pola tekstu z tekstu (od 600 px), reszta w cztery równe odstępy (do 60 px, nadwyżka do pola)
+          let A = Math.max(600, Math.min(amax, txt.offsetHeight + 70 + chrome));
+          const rest = BOT - TOP - hc - PH - A;
+          let g = rest / 4;
+          if (g > 60) {
+            A += rest - 240;
+            g = 60;
+          }
+          const y1 = TOP + hc + 2 * g;
+          hdr.style.height = Math.round(hc + 2 * g) + "px";
+          panel.style.top = Math.round(y1) + "px";
+          ach.style.top = Math.round(y1 + PH + g) + "px";
+          ach.style.height = Math.round(A) + "px";
+        }
+        layout();
+        if (document.fonts) document.fonts.ready.then(layout);
+        window.__layout = layout;
+
+        /* KAMERA. shot(x, y, zoom, obrót) ustawia kamerę tak, żeby punkt (x, y) karty był na środku kadru.
+     Każde prowadzenie to lista ujęć: [sekunda, ujęcie, sposób dojścia do następnego]. */
+        if (!K || !TL[K]) return;
+        const shot = (x, y, z, r = 0) =>
+          `translate(540px,960px) rotate(${r}deg) scale(${z}) translate(${-x}px,${-y}px)`;
+        const FULL = shot(540, 960, 1, 0);
+        const box = (el) => {
+          let x = 0,
+            y = 0,
+            e = el;
+          while (e && e !== cam) {
+            x += e.offsetLeft;
+            y += e.offsetTop;
+            e = e.offsetParent;
+          }
+          return { x, y, w: el.offsetWidth, h: el.offsetHeight };
+        };
+        const EO = "cubic-bezier(.2,.8,.2,1)",
+          IO = "cubic-bezier(.6,0,.4,1)",
+          BACK = "cubic-bezier(.3,1.4,.5,1)",
+          LIN = "linear";
+        let running = [];
+
+        function path() {
+          const n = box($("big")),
+            nx = n.x + n.w / 2,
+            ny = n.y + n.h / 2;
+          const a = box($("ach")),
+            h = box($("hdr")),
+            pn = box($("panel"));
+          const cy = (y, z) => Math.max(960 / z, Math.min(1920 - 960 / z, y));
+          const acy = a.y + a.h / 2;
+          // zbliżenie na tekst: cały blok w kadrze, a kadr dociśnięty do dołu karty nie tnie nagłówka
+          // (górna krawędź kadru co najmniej 30 px nad nagłówkiem, z zapasem na dojazd 1,015 i obrót)
+          const hy = box($("hl")).y;
+          const az = Math.min(1.1, 1040 / a.w, 1880 / (a.h + 60), 1920 / (1920 - (hy - 30)) / 1.015);
+          if (K === 1) {
+            // NAGŁÓWEK I PANEL, POTEM LEKTURA: od pierwszej klatki nagłówek i panel z licznikiem w kadrze,
+            // zjazd na tekst, kamera trzyma cały blok tekstu, odjazd z odbiciem do pełnego kadru
+            const y0 = h.y + 20,
+              y9 = pn.y + pn.h + 30,
+              z0 = Math.min(1.08, 1880 / (y9 - y0)),
+              c = (y0 + y9) / 2;
+            return [
+              [0, shot(540, cy(c, z0), z0, -1), EO],
+              [1.8, shot(540, cy(c, z0 * 0.98), z0 * 0.98, 0), LIN],
+              [3.6, shot(540, cy(c + 10, z0 * 0.97), z0 * 0.97, 0.4), IO],
+              [4.5, shot(540, cy(acy, az), az, 0), LIN],
+              [7.6, shot(540, cy(acy, az * 1.015), az * 1.015, 0.6), BACK],
+              [8.4, FULL, LIN],
+            ];
+          }
+          // CIĘCIA I NAJAZDY: pełny kadr, cięcie na wielką liczbę pod koniec licznika, lekki najazd na tekst
+          const c0 = T.c1 / 1000 + 0.6,
+            c1 = (T.c1 + CDUR) / 1000,
+            hitA = T.g2 + 0.45;
+          // zbliżenie na liczbę tylko tak duże, żeby cała liczba i cały nagłówek nad panelem zostały w kadrze
+          const hl = box($("hl"));
+          const zn = Math.min(1.75, 980 / n.w, 540 / (540 - hl.x + 30), 540 / (hl.x + hl.w - 540 + 30));
+          return [
+            [0, FULL, LIN],
+            [c0 - 0.001, FULL, LIN],
+            [c0, shot(540, cy(ny, zn * 0.97), zn * 0.97, -2), LIN],
+            [c1, shot(540, cy(ny, zn), zn, -1.5), LIN],
+            [c1 + 0.001, FULL, LIN],
+            [hitA - 0.001, FULL, LIN],
+            [hitA, shot(540, cy(acy, az), az, 1.2), EO],
+            [hitA + 0.5, FULL, LIN],
+          ];
+        }
+
+        card.addEventListener("play", () => {
+          running.forEach((r) => r.cancel());
+          running = [];
+          const pth = path();
+          const total = pth[pth.length - 1][0];
+          running.push(
+            cam.animate(
+              pth.map(([t, tr, e]) => ({
+                transform: tr,
+                offset: t / total,
+                easing: e,
+              })),
+              { duration: total * 1000, fill: "both" },
+            ),
+          );
+        });
+      })();
+    </script>
+    <script src="base.js"></script>
+  </body>
+</html>

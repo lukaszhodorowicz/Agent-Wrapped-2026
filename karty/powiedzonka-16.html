@@ -1,0 +1,634 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AI Wrapped: powiedzonka, ostrzeżenie na opakowaniu</title>
+    <script>
+      (function () {
+        var d = new URLSearchParams(location.search).get("d");
+        document.write(
+          '<script src="' + (d ? "dane-" + d : "dane") + '.js"><\/script>',
+        );
+      })();
+    </script>
+    <link rel="stylesheet" href="fonts.css" />
+    <link rel="stylesheet" href="base.css" />
+    <style>
+      /* KARTA POWIEDZONKA, układ 16 „Ostrzeżenie na opakowaniu” [K].
+   Wzór „limonka z pazurem” (D-2026-12-19-02), dane z window.DANE.powiedzonka.
+   Rysunek: paczka w kolorze karty, na niej biała etykieta w grubej czarnej ramce jak ostrzeżenie na paczce papierosów.
+   Tekst etykiety (zatwierdzony): „OSTRZEŻENIE: ta osoba mówi <przekleństwo> średnio <liczba tego przekleństwa/dni> razy dziennie.
+   Kontakt grozi wyzwiskami: „<obelga 1>” (<liczba>) i „<obelga 2>” (<liczba>)”, na dole „Rzecznik Praw Agentów”.
+   Osoba bez przekleństw albo bez obelg (?d=maly): zdanie bez danych znika, karta się nie wysypuje (układ jej nie dotyczy).
+   Adres:
+     ?p=1..6  zestaw kolorów (domyślnie 4, cyjan; 5-6 jaskrawe odwrócone),
+     ?k=0..1  kamera (domyślnie 1),
+     ?d=nazwa plik danych dane-<nazwa>.js,
+     ?static  gotowy kadr bez animacji.
+   Oś czasu: --g1 paczka, --g2 etykieta uderza jak pieczątka, --g3 migają liczby, --g4 podpis i stopka.
+
+   ANIMACJA WEJŚCIA (k=0, ok. 6 s ruchu, potem kadr stoi):
+     0,1-1,05 s  paczka spada z góry, ugina się i odbija; znak na paczce kręci się jak moneta;
+     1,5 s       etykieta uderza w ekran jak pieczątka (z bliska, obrócona), paczka się ugina, karta się trzęsie,
+                 od etykiety odbija się czarny pierścień;
+     2,3-4,4 s   liczby migają po kolei (dziennie, potem obelgi), podskakują i zostają z zakreśleniem w kolorze karty;
+     4,4 s       kreska nad podpisem strzela, „Rzecznik Praw Agentów” wystukuje się litera po literze;
+     5,2 s       stopka z nazwą użytkownika.
+   KAMERA k=1 (ok. 6,3 s ruchu, kadr końcowy gotowy od ok. 6,8 s):
+     0-1,7 s     paczka spada, kamera lekko z bliska na paczce;
+     1,74 s      uderzenie etykiety: szarpnięcie kamery i najazd na nagłówek;
+     2,35-2,8 s  kamera na pierwszym zdaniu, miga liczba dzienna;
+     2,8-4,25 s  zjazd na drugie zdanie, migają liczby obelg (3,25 s i 3,7 s);
+     4,25-5,5 s  zjazd na podpis, który się wystukuje (4,5-5,9 s);
+     5,5-6,3 s   odjazd z odbiciem do pełnego kadru; 6,1 s stopka. */
+      .card {
+        --bg: #0a0a0a;
+        --fg: #fff;
+        --acc: #3fe0ff;
+        --neon: #3fe0ff;
+        --ink: #0a0a0a;
+        --muted: rgba(255, 255, 255, 0.56);
+        --line: rgba(255, 255, 255, 0.15);
+        --g1: 0s;
+        --g2: 1.5s;
+        --g3: 2.3s;
+        --g4: 4.4s;
+        color: var(--fg);
+      }
+      .cam {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1080px;
+        height: 1920px;
+        transform-origin: 0 0;
+        will-change: transform;
+      }
+      .foot span:last-child {
+        color: var(--fg);
+        font-weight: 600;
+      }
+
+      /* Trzęsienie całej karty w chwili uderzenia etykiety */
+      .card.go {
+        animation: shake 0.34s linear calc(var(--g2) + 0.22s);
+      }
+      @keyframes shake {
+        0%,
+        100% {
+          translate: 0 0;
+          rotate: 0deg;
+        }
+        15% {
+          translate: -14px 9px;
+          rotate: -0.8deg;
+        }
+        35% {
+          translate: 12px -7px;
+          rotate: 0.7deg;
+        }
+        55% {
+          translate: -8px 5px;
+          rotate: -0.35deg;
+        }
+        75% {
+          translate: 4px -2px;
+        }
+      }
+
+      /* PACZKA: płaska, w kolorze karty, z wieczkiem i znakiem serii */
+      .pack {
+        position: absolute;
+        left: 93px;
+        width: 830px;
+        top: 262px;
+        height: 1440px;
+        border-radius: 4px 0 0 14px;
+        background: var(--acc);
+        transform-origin: 50% 100%;
+      }
+      .go .pack {
+        animation:
+          drop 0.95s linear calc(var(--g1) + 0.1s) both,
+          thud 0.4s linear calc(var(--g2) + 0.22s);
+      }
+      @keyframes drop {
+        0% {
+          transform: translateY(-1700px) rotate(-6deg);
+        }
+        45% {
+          transform: translateY(0) rotate(0) scale(1.04, 0.9);
+        }
+        60% {
+          transform: translateY(-50px) rotate(1.4deg) scale(0.97, 1.04);
+        }
+        76% {
+          transform: translateY(0) scale(1.025, 0.96);
+        }
+        88% {
+          transform: translateY(-10px) scale(0.99, 1.01);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      @keyframes thud {
+        0%,
+        100% {
+          scale: 1 1;
+        }
+        30% {
+          scale: 1.02 0.965;
+        }
+        65% {
+          scale: 0.995 1.01;
+        }
+      }
+      /* ściany paczki: płaskie, bok ciemniejszy, wierzch jaśniejszy; linia wieczka na froncie i boku */
+      .faces {
+        position: absolute;
+        left: 0;
+        top: 0;
+        overflow: visible;
+        pointer-events: none;
+      }
+      .faces .sd {
+        fill: var(--side);
+      }
+      .faces .tp {
+        fill: var(--topf);
+      }
+      .faces .cut {
+        fill: none;
+        stroke: var(--ink);
+        stroke-width: 6;
+        stroke-linejoin: round;
+        stroke-linecap: round;
+      }
+      .go .faces .cut {
+        stroke-dasharray: 1000;
+        animation: draw 0.6s cubic-bezier(0.6, 0, 0.3, 1)
+          calc(var(--g1) + 0.9s) both;
+      }
+      @keyframes draw {
+        from {
+          stroke-dashoffset: 1000;
+        }
+      }
+      .brand {
+        position: absolute;
+        left: 50%;
+        display: grid;
+        place-items: center;
+        border-radius: 50%;
+        background: var(--ink);
+        translate: -50% -50%;
+      }
+      .brand .mark {
+        width: 46%;
+        height: 46%;
+        fill: var(--acc);
+      }
+      .go .brand {
+        animation: coin 1s cubic-bezier(0.2, 0.8, 0.2, 1)
+          calc(var(--g1) + 0.75s) both;
+      }
+      @keyframes coin {
+        from {
+          transform: rotateY(900deg) scale(0.2);
+        }
+      }
+
+      /* ETYKIETA: białe tło, gruba czarna ramka, uderza jak pieczątka */
+      .label {
+        position: absolute;
+        left: 34px;
+        right: 34px;
+        bottom: 34px;
+        background: #fff;
+        color: #0a0a0a;
+        border: 26px solid #0a0a0a;
+        padding: 40px 44px 38px;
+      }
+      .go .label {
+        animation: stamp 0.46s linear var(--g2) both;
+      }
+      @keyframes stamp {
+        0% {
+          opacity: 0;
+          transform: scale(2.9) rotate(-10deg);
+        }
+        20% {
+          opacity: 1;
+        }
+        48% {
+          transform: scale(0.93) rotate(1.6deg);
+        }
+        70% {
+          transform: scale(1.025) rotate(-0.5deg);
+        }
+        100% {
+          opacity: 1;
+          transform: none;
+        }
+      }
+      .go .label::after {
+        content: "";
+        position: absolute;
+        inset: -26px;
+        border: 14px solid #0a0a0a;
+        pointer-events: none;
+        animation: ring 0.75s ease-out calc(var(--g2) + 0.22s) both;
+      }
+      @keyframes ring {
+        from {
+          opacity: 0.9;
+          transform: scale(1);
+        }
+        to {
+          opacity: 0;
+          transform: scale(1.12, 1.16);
+        }
+      }
+      .warn {
+        font-size: 104px;
+        line-height: 1;
+        letter-spacing: -0.012em;
+        white-space: nowrap;
+      }
+      .body {
+        margin-top: 0.42em;
+        font-family: Figtree, "Helvetica Neue", Arial, sans-serif;
+        font-weight: 800;
+        font-size: 60px;
+        line-height: 1.2;
+        text-wrap: balance;
+      }
+      .body p + p {
+        margin-top: 0.5em;
+      }
+      /* liczby: Bricolage, zakreślone kolorem karty; w animacji migają jak światło ostrzegawcze */
+      .nm {
+        font-family: "Bricolage Grotesque", "Arial Black", Arial, sans-serif;
+        font-weight: 700;
+        letter-spacing: -0.012em;
+        padding: 0 0.08em;
+        border-radius: 0.12em;
+        background: var(--neon);
+        color: #0a0a0a;
+        white-space: nowrap;
+        -webkit-box-decoration-break: clone;
+        box-decoration-break: clone;
+      }
+      .go .nm {
+        animation: blink 1s steps(1) calc(var(--t) - 0.08s) both;
+      }
+      /* przed mignięciem liczba stoi zwykłym drukiem, potem trzy błyski i zostaje zakreślenie */
+      @keyframes blink {
+        0% {
+          background: transparent;
+          color: #0a0a0a;
+        }
+        8% {
+          background: #0a0a0a;
+          color: #fff;
+        }
+        22% {
+          background: transparent;
+          color: #0a0a0a;
+        }
+        36% {
+          background: #0a0a0a;
+          color: var(--neon);
+        }
+        50% {
+          background: transparent;
+          color: #0a0a0a;
+        }
+        64% {
+          background: #0a0a0a;
+          color: #fff;
+        }
+        80%,
+        100% {
+          background: var(--neon);
+          color: #0a0a0a;
+        }
+      }
+      .nm b {
+        display: inline-block;
+        font-weight: 700;
+      }
+      .go .nm b {
+        animation: pulse 0.7s cubic-bezier(0.3, 1.5, 0.5, 1) var(--t);
+      }
+      @keyframes pulse {
+        0% {
+          transform: scale(1.5);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      .sign {
+        margin-top: 40px;
+        padding-top: 26px;
+        position: relative;
+        font-size: 44px;
+        line-height: 1.1;
+      }
+      .sign::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 0;
+        height: 6px;
+        background: #0a0a0a;
+        transform-origin: 0 50%;
+      }
+      .go .sign::before {
+        animation: rule 0.5s cubic-bezier(0.7, 0, 0.2, 1) var(--g4) both;
+      }
+      @keyframes rule {
+        from {
+          transform: scaleX(0);
+        }
+      }
+      .go .sign .ch {
+        animation: type 0.04s linear calc(var(--g4) + 0.45s + var(--i) * 0.045s)
+          both;
+      }
+      @keyframes type {
+        0%,
+        50% {
+          opacity: 0;
+        }
+        51%,
+        100% {
+          opacity: 1;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <div
+        class="card"
+        id="card"
+        title="Kliknij albo naciśnij R, żeby odtworzyć animację od początku"
+      >
+        <div class="cam" id="cam">
+          <i class="ln v" style="left: 48px"></i
+          ><i class="ln v" style="left: 1031px"></i>
+          <i class="ln h" style="top: 126px"></i
+          ><i class="ln h" style="top: 1806px"></i>
+
+          <div class="top in" style="--d: calc(var(--g1) + 0.05s)">
+            <b class="h"><i data-mark></i>AI Wrapped</b
+            ><span id="year"></span>
+          </div>
+
+          <div class="pack" id="pack">
+            <svg class="faces" id="faces"></svg>
+            <div class="brand" id="brand"><i data-mark></i></div>
+            <div class="label" id="label">
+              <div class="warn h" id="warn">OSTRZEŻENIE:</div>
+              <div class="body" id="body"></div>
+              <div class="sign h" id="sign"></div>
+            </div>
+          </div>
+
+          <div class="foot in" id="foot">
+            <span id="user"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      (() => {
+        const $ = (id) => document.getElementById(id);
+        const q = new URLSearchParams(location.search),
+          card = $("card"),
+          cam = $("cam");
+        const D = window.DANE || {},
+          PW = D.powiedzonka || {};
+        const esc = (s) =>
+          String(s == null ? "" : s).replace(
+            /[&<>"]/g,
+            (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
+          );
+
+        // Zestawy kolorów: 1-4 ciemne (czarne tło i neon), 5-6 jaskrawe (neonowe tło, czarna paczka). Domyślnie 4.
+        const NEON = {
+          1: "#D6FF2E",
+          2: "#FF4FA3",
+          3: "#FF6A2B",
+          4: "#3FE0FF",
+          5: "#FFD60A",
+          6: "#FF5FA8",
+        };
+        const p = NEON[+q.get("p")] ? +q.get("p") : 4,
+          neon = NEON[p];
+        const vars =
+          p >= 5
+            ? {
+                bg: neon,
+                fg: "#0A0A0A",
+                acc: "#0A0A0A",
+                neon: neon,
+                ink: neon,
+                side: "#2A2A2A",
+                topf: "#3D3D3D",
+                muted: "rgba(0,0,0,.75)",
+                line: "rgba(0,0,0,.22)",
+              }
+            : {
+                acc: neon,
+                neon: neon,
+                side: "color-mix(in srgb, " + neon + " 58%, #000)",
+                topf: "color-mix(in srgb, " + neon + " 72%, #fff)",
+              };
+        for (const k in vars) card.style.setProperty("--" + k, vars[k]);
+
+        // Oś czasu: g1 paczka, g2 uderzenie etykiety, g3 migające liczby, g4 podpis; s = odstęp między liczbami
+        const K = q.has("k") ? +q.get("k") || 0 : 1;
+        const TL = {
+          0: { g1: 0, g2: 1.5, g3: [2.3, 2.95, 3.45], g4: 4.4, f: 5.2 },
+          1: { g1: 0, g2: 1.5, g3: [2.35, 3.25, 3.7], g4: 4.5, f: 6.1 },
+        };
+        const T = TL[K] || TL[0];
+        card.style.setProperty("--g1", T.g1 + "s");
+        card.style.setProperty("--g2", T.g2 + "s");
+        card.style.setProperty("--g3", T.g3[0] + "s");
+        card.style.setProperty("--g4", T.g4 + "s");
+        $("foot").style.setProperty("--d", T.f + "s");
+
+        // DANE
+        $("year").textContent = "#" + (D.rok || "");
+        $("user").textContent = D.uzytkownik || "";
+        const NB = "\u00a0";
+        const prz = (PW.przeklenstwa || [])[0];
+        const dni = +PW.dni || 0,
+          KK = +(prz && prz.liczba) || 0;
+        const ob = (PW.obelgi || []).filter((o) => o && o.tekst).slice(0, 2);
+        // średnio dziennie: całe, gdy co najmniej 1, inaczej jedno miejsce po przecinku
+        const perDay = dni ? KK / dni : 0;
+        const dec = perDay > 0 && perDay < 1 ? 1 : 0;
+        const perVal = dec ? Math.round(perDay * 10) / 10 : Math.round(perDay);
+        let ti = 0;
+        const num = (n) =>
+          '<span class="nm" style="--t:' +
+          T.g3[Math.min(ti++, T.g3.length - 1)] +
+          's"><b>' +
+          esc(String(n).replace(".", ",")) +
+          "</b></span>";
+        const paras = [];
+        if (prz && prz.tekst && perVal > 0)
+          paras.push(
+            "ta osoba mówi " +
+              esc(prz.tekst) +
+              " średnio " +
+              num(perVal) +
+              NB +
+              (perVal === 1 ? "raz" : "razy") +
+              NB +
+              "dziennie.",
+          );
+        if (ob.length)
+          paras.push(
+            "Kontakt grozi wyzwiskami: " +
+              ob
+                .map(
+                  (o) =>
+                    "„" + esc(o.tekst) + "”" + NB + "(" + num(+o.liczba || 0) + ")",
+                )
+                .join(" i" + NB),
+          );
+        $("body").innerHTML = paras.map((s) => "<p>" + s + "</p>").join("");
+        if (!paras.length) $("body").style.display = "none";
+        // podpis wystukuje się litera po literze
+        $("sign").innerHTML = [..."Rzecznik Praw Agentów"]
+          .map((c, i) =>
+            c === " "
+              ? " "
+              : '<span class="ch" style="--i:' + i + '">' + esc(c) + "</span>",
+          )
+          .join("");
+
+        // UKŁAD: nagłówek na szerokość etykiety, tekst od 62 px w dół (próg 46 px), etykieta przy dnie paczki,
+        // nad nią wieczko i znak serii
+        function layout() {
+          const pack = $("pack"),
+            label = $("label"),
+            warn = $("warn"),
+            body = $("body");
+          const inner = label.clientWidth - 88;
+          let wf = 112;
+          warn.style.fontSize = wf + "px";
+          while (warn.scrollWidth > inner && wf > 60) warn.style.fontSize = --wf + "px";
+          let fs = 62;
+          body.style.fontSize = fs + "px";
+          const maxH = pack.clientHeight - 34 - 330;
+          while (label.offsetHeight > maxH && fs > 46) body.style.fontSize = --fs + "px";
+          // pole nad etykietą: wieczko u góry, znak na środku pasa pod wieczkiem
+          const top = pack.clientHeight - 34 - label.offsetHeight;
+          const lidY = Math.round(Math.max(110, top * 0.34));
+          // bok i wierzch paczki (płaskie ściany), linia wieczka przez front i bok
+          const W = pack.clientWidth,
+            H = pack.clientHeight,
+            dx = 64,
+            dy = 40;
+          const fc = $("faces");
+          fc.setAttribute("width", W + dx);
+          fc.setAttribute("height", H);
+          fc.setAttribute("viewBox", "0 0 " + (W + dx) + " " + H);
+          fc.innerHTML =
+            '<polygon class="sd" points="' + (W - 1) + ",0 " + (W + dx) + "," + -dy + " " + (W + dx) + "," + (H - dy) + " " + (W - 1) + "," + H + '"/>' +
+            '<polygon class="tp" points="2,0.5 ' + (2 + dx) + "," + -dy + " " + (W + dx) + "," + -dy + " " + W + ',0.5"/>' +
+            '<path class="cut" d="M3 ' + lidY + " H" + W + " L" + (W + dx) + "," + (lidY - dy - 56) + '"/>';
+          const band = top - lidY;
+          const bs = Math.round(Math.max(90, Math.min(200, band * 0.62)));
+          const br = $("brand");
+          br.style.width = br.style.height = bs + "px";
+          br.style.top = lidY + band / 2 + "px";
+        }
+        layout();
+        if (document.fonts) document.fonts.ready.then(layout);
+        window.__layout = layout;
+
+        /* KAMERA. shot(x, y, zoom, obrót): punkt (x, y) karty na środku kadru.
+     Prowadzenie = lista ujęć [sekunda, ujęcie, sposób dojścia do następnego]. */
+        if (K !== 1) return;
+        const shot = (x, y, z, r = 0) =>
+          `translate(540px,960px) rotate(${r}deg) scale(${z}) translate(${-x}px,${-y}px)`;
+        const FULL = shot(540, 960, 1, 0);
+        const box = (el) => {
+          let x = 0,
+            y = 0,
+            e = el;
+          while (e && e !== cam) {
+            x += e.offsetLeft;
+            y += e.offsetTop;
+            e = e.offsetParent;
+          }
+          return { x, y, w: el.offsetWidth, h: el.offsetHeight };
+        };
+        const EO = "cubic-bezier(.2,.8,.2,1)",
+          IO = "cubic-bezier(.6,0,.4,1)",
+          BACK = "cubic-bezier(.3,1.4,.5,1)",
+          LIN = "linear";
+        const cy = (y, z) => Math.max(960 / z, Math.min(1920 - 960 / z, y));
+        const cx = (x, z) => Math.max(540 / z, Math.min(1080 - 540 / z, x));
+        let running = [];
+
+        function path() {
+          const pk = box($("pack")),
+            lb = box($("label")),
+            wn = box($("warn")),
+            sg = box($("sign"));
+          const ps = [...document.querySelectorAll("#body p")].map(box);
+          const lz = Math.min(1.3, 1040 / lb.w),
+            lx = lb.x + lb.w / 2;
+          const p1 = ps[0] || wn,
+            p2 = ps[1] || ps[0] || wn;
+          const a1 = (wn.y + p1.y + p1.h) / 2,
+            a2 = p2.y + p2.h / 2,
+            a3 = (p2.y + p2.h + sg.y + sg.h) / 2;
+          return [
+            [0, shot(cx(pk.x + pk.w / 2 + 32, 1.1), cy(pk.y + pk.h * 0.42, 1.1), 1.1, -2), LIN],
+            [T.g2 + 0.2, shot(cx(pk.x + pk.w / 2 + 32, 1.04), cy(pk.y + pk.h * 0.5, 1.04), 1.04, -0.6), LIN],
+            [T.g2 + 0.24, shot(cx(lx, 1.16), cy(lb.y - 40, 1.16), 1.16, 1.4), EO],
+            [T.g2 + 0.85, shot(cx(lx, lz), cy(a1, lz), lz, 0), LIN],
+            [T.g3[1] - 0.45, shot(cx(lx, lz), cy(a1 + 14, lz), lz, 0.3), IO],
+            [T.g3[1] - 0.05, shot(cx(lx, lz), cy(a2, lz), lz, -0.3), LIN],
+            [T.g4 - 0.25, shot(cx(lx, lz), cy(a2 + 10, lz), lz, 0), IO],
+            [T.g4 + 0.3, shot(cx(lx, lz), cy(a3, lz * 0.97), lz * 0.97, 0.4), LIN],
+            [T.g4 + 1.0, shot(cx(lx, lz), cy(a3 + 8, lz * 0.97), lz * 0.97, 0.6), BACK],
+            [T.g4 + 1.8, FULL, LIN],
+          ];
+        }
+
+        card.addEventListener("play", () => {
+          running.forEach((r) => r.cancel());
+          running = [];
+          const pth = path();
+          const total = pth[pth.length - 1][0];
+          running.push(
+            cam.animate(
+              pth.map(([t, tr, e]) => ({
+                transform: tr,
+                offset: t / total,
+                easing: e,
+              })),
+              { duration: total * 1000, fill: "both" },
+            ),
+          );
+        });
+      })();
+    </script>
+    <script src="base.js"></script>
+  </body>
+</html>

@@ -1,0 +1,814 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AI Wrapped: powiedzonka, podpowiedzi klawiatury</title>
+    <script>
+      (function () {
+        var d = new URLSearchParams(location.search).get("d");
+        document.write(
+          '<script src="' + (d ? "dane-" + d : "dane") + '.js"><\/script>',
+        );
+      })();
+    </script>
+    <link rel="stylesheet" href="fonts.css" />
+    <link rel="stylesheet" href="base.css" />
+    <style>
+      /* KARTA POWIEDZONKA, UKŁAD 9 „Podpowiedzi klawiatury”. Wzór „limonka z pazurem”, szkielet z tokeny.html.
+         Dane: window.DANE.powiedzonka (trzy zwroty z największą liczbą), DANE.rok, DANE.uzytkownik.
+         Na karcie tylko zatwierdzony podpis „Telefon już wie, co napiszesz”, trzy podpowiedzi i ich liczby.
+         Adres:
+           ?p=1..6  zestaw kolorów (domyślnie 3, pomarańcz; 5-6 jaskrawe odwrócone),
+           ?k=0..1  kamera (domyślnie 1),
+           ?d=nazwa plik danych dane-<nazwa>.js (np. ?d=maly),
+           ?static  gotowy kadr bez animacji.
+         Oś czasu: --g1 panel z podpisem i polem wiadomości, --g2 klawisze, --g3 podpowiedzi, --g4 kciuk, --g5 stopka.
+
+         ANIMACJA (k=0, kadr końcowy gotowy ok. 6,6 s):
+           0,15-1,1 s  panel spada, ugina się i odbija; 0,55-1,4 s słowa podpisu wskakują po kolei;
+           1,25 s      pole wiadomości wjeżdża z poślizgiem; 1,9 s w pustym polu zaczyna migać kursor;
+           1,9-2,7 s   klawisze wyskakują jak popcorn, każdy z własnym obrotem;
+           2,8/3,25/3,7 s podpowiedzi wskakują jedna po drugiej, liczby pod nimi lecą od zera;
+           4,3-6,1 s   kciuk wjeżdża z prawego dołu, stuka w pierwszą podpowiedź (5,1 s): zakreślenie, fala, karta drga;
+                       kciuk odjeżdża, pole zostaje puste, kursor dalej miga; 5,9 s stopka.
+         KAMERA k=1 (domyślna): od pierwszej klatki zbliżenie na puste pole z kursorem (podpisu jeszcze nie ma),
+           odjazd na cały panel, gdy wskakuje podpis (1,35 s), zjazd na klawiaturę, gdy klawisze wyskakują,
+           kadr na pasek podpowiedzi, najazd na pierwszą podpowiedź w chwili stuknięcia (5,1 s),
+           odjazd z odbiciem do pełnego kadru (6,35 s), stopka 6,0-6,7 s, kadr końcowy stoi do końca. */
+      .card {
+        --bg: #0a0a0a;
+        --fg: #fff;
+        --acc: #ff6a2b;
+        --ink: #0a0a0a;
+        --muted: rgba(255, 255, 255, 0.56);
+        --line: rgba(255, 255, 255, 0.15);
+        --key: rgba(255, 255, 255, 0.11);
+        --keyfn: rgba(255, 255, 255, 0.05);
+        --g1: 0s;
+        --g2: 1.9s;
+        --g3: 2.9s;
+        --g4: 4.5s;
+        --g5: 6.3s;
+        --gc: 0.55s;
+        --tap: 0.8s;
+        color: var(--fg);
+      }
+      .cam {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1080px;
+        height: 1920px;
+        transform-origin: 0 0;
+        will-change: transform;
+      }
+      .ln.s {
+        top: 960px;
+        bottom: auto;
+        height: 200px;
+      }
+
+      /* drgnięcie całej karty w chwili stuknięcia kciuka (jak wibracja telefonu) */
+      .card.go {
+        animation: buzz 0.34s linear calc(var(--g4) + var(--tap));
+      }
+      @keyframes buzz {
+        0%,
+        100% {
+          translate: 0 0;
+          rotate: 0deg;
+        }
+        15% {
+          translate: -9px 5px;
+          rotate: -0.5deg;
+        }
+        35% {
+          translate: 8px -4px;
+          rotate: 0.45deg;
+        }
+        55% {
+          translate: -6px 3px;
+          rotate: -0.25deg;
+        }
+        75% {
+          translate: 3px -2px;
+        }
+      }
+
+      /* PANEL: podpis i puste pole wiadomości do agenta */
+      .panel {
+        top: 160px;
+        height: 730px;
+        transform-origin: 50% 100%;
+      }
+      .go .panel {
+        animation: drop 0.95s linear calc(var(--g1) + 0.15s) both;
+      }
+      @keyframes drop {
+        0% {
+          transform: translateY(-1000px) rotate(-7deg);
+        }
+        45% {
+          transform: translateY(0) rotate(0) scale(1.05, 0.88);
+        }
+        60% {
+          transform: translateY(-46px) rotate(1.6deg) scale(0.97, 1.05);
+        }
+        76% {
+          transform: translateY(0) scale(1.03, 0.95);
+        }
+        88% {
+          transform: translateY(-10px) scale(0.99, 1.01);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      .cap {
+        position: absolute;
+        left: 56px;
+        right: 56px;
+        top: 50px;
+        height: 470px;
+        display: flex;
+        align-items: flex-start;
+      }
+      .cap p {
+        font-size: 150px;
+        line-height: 0.96;
+        letter-spacing: -0.015em;
+        text-wrap: balance;
+      }
+      .go .cap .w {
+        display: inline-block;
+        animation: word 0.5s cubic-bezier(0.3, 1.5, 0.5, 1)
+          calc(var(--gc) + var(--i) * 0.11s) both;
+      }
+      @keyframes word {
+        from {
+          opacity: 0;
+          transform: translateY(40px) rotate(-4deg);
+        }
+      }
+
+      .field {
+        position: absolute;
+        left: 40px;
+        right: 40px;
+        bottom: 40px;
+        height: 132px;
+        border-radius: 66px;
+        background: var(--ink);
+        display: flex;
+        align-items: center;
+        padding: 0 22px 0 40px;
+        gap: 26px;
+      }
+      .go .field {
+        animation: skid 0.6s linear calc(var(--g1) + 1.25s) both;
+      }
+      @keyframes skid {
+        0% {
+          transform: translateX(-1100px) skewX(-24deg);
+        }
+        62% {
+          transform: translateX(22px) skewX(10deg);
+        }
+        82% {
+          transform: translateX(-8px) skewX(-4deg);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      .field .bot {
+        flex: none;
+        width: 58px;
+        height: 58px;
+      }
+      .field .bot .mark {
+        width: 58px;
+        height: 58px;
+        fill: var(--acc);
+      }
+      .field .sep {
+        flex: none;
+        width: 2px;
+        height: 64px;
+        background: var(--acc);
+        opacity: 0.35;
+      }
+      .cur {
+        flex: none;
+        width: 7px;
+        height: 70px;
+        border-radius: 4px;
+        background: var(--acc);
+      }
+      .go .cur {
+        animation: blink 1.06s steps(1) calc(var(--g1) + 1.9s) infinite;
+      }
+      @keyframes blink {
+        0% {
+          opacity: 1;
+        }
+        50% {
+          opacity: 0;
+        }
+      }
+      .field .gap {
+        flex: 1;
+      }
+      .send {
+        flex: none;
+        width: 92px;
+        height: 92px;
+        border-radius: 50%;
+        background: var(--acc);
+        display: grid;
+        place-items: center;
+      }
+      .send .arrow {
+        width: 44px;
+        height: 44px;
+        stroke-width: 3;
+      }
+      .go .send {
+        animation: spin 0.7s cubic-bezier(0.2, 0.8, 0.2, 1)
+          calc(var(--g1) + 1.7s) both;
+      }
+      @keyframes spin {
+        from {
+          transform: rotate(-540deg) scale(0.3);
+        }
+      }
+
+      /* PASEK PODPOWIEDZI: trzy kolumny siatki, liczby małym drukiem pod słowami */
+      .sugg {
+        position: absolute;
+        left: 48px;
+        width: 984px;
+        top: 960px;
+        height: 200px;
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+      }
+      .sg {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        padding: 0 18px;
+        text-align: center;
+      }
+      .sg b {
+        display: block;
+        font-size: 68px;
+        line-height: 1;
+        white-space: nowrap;
+        color: var(--fg);
+      }
+      .sg span {
+        display: block;
+        font-size: 34px;
+        line-height: 1;
+        color: var(--muted);
+        font-variant-numeric: tabular-nums;
+      }
+      /* wybrana podpowiedź: zakreślenie w kolorze karty, jak nazwa osiągnięcia na tokeny.html */
+      .sg.first b {
+        color: var(--ink);
+        background: var(--acc);
+        padding: 0.06em 0.2em 0.1em;
+        margin: -0.06em 0 -0.1em; /* zakreślenie nie przesuwa słowa ani liczby względem sąsiednich kolumn */
+        border-radius: 0.2em;
+      }
+      .go .sg {
+        animation: hop 0.62s linear calc(var(--g3) + var(--d)) both;
+      }
+      @keyframes hop {
+        0% {
+          opacity: 0;
+          transform: translateY(70px) scale(0.55);
+        }
+        45% {
+          opacity: 1;
+          transform: translateY(-30px) scale(1.12);
+        }
+        70% {
+          transform: translateY(8px) scale(0.96);
+        }
+        85% {
+          transform: translateY(-3px) scale(1.01);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      /* stuknięcie: pierwsza podpowiedź zapala się w kolorze karty, podskakuje i puszcza falę */
+      .go .sg.first b {
+        animation: pick 0.5s cubic-bezier(0.3, 1.6, 0.5, 1)
+          calc(var(--g4) + var(--tap)) both;
+      }
+      @keyframes pick {
+        0% {
+          color: var(--fg);
+          background-color: transparent;
+          transform: scale(0.86);
+        }
+        40% {
+          color: var(--ink);
+          background-color: var(--acc);
+          transform: scale(1.2) rotate(-3deg);
+          box-shadow: 0 0 0 14px color-mix(in srgb, var(--acc) 40%, transparent);
+        }
+        100% {
+          transform: none;
+          box-shadow: none;
+        }
+      }
+      .sg.first::before {
+        content: "";
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 260px;
+        height: 260px;
+        margin: -130px 0 0 -130px;
+        border-radius: 50%;
+        border: 4px solid var(--acc);
+        opacity: 0;
+        pointer-events: none;
+      }
+      .go .sg.first::before {
+        animation: ripple 0.7s ease-out calc(var(--g4) + var(--tap)) both;
+      }
+      @keyframes ripple {
+        0% {
+          opacity: 1;
+          transform: scale(0.2);
+        }
+        100% {
+          opacity: 0;
+          transform: scale(1.5);
+        }
+      }
+
+      /* KLAWIATURA */
+      .kb {
+        position: absolute;
+        left: 58px;
+        width: 964px;
+        top: 1186px;
+        height: 576px;
+      }
+      .kr {
+        position: absolute;
+        left: 0;
+        right: 0;
+        height: 126px;
+        display: flex;
+        justify-content: center;
+        gap: 14px;
+      }
+      .k {
+        flex: none;
+        width: 82.8px;
+        height: 126px;
+        border-radius: 18px;
+        background: var(--key);
+        display: grid;
+        place-items: center;
+        font-size: 48px;
+        font-weight: 500;
+        color: var(--fg);
+        opacity: 0.92;
+      }
+      .k.fn {
+        background: var(--keyfn);
+      }
+      .k.ret {
+        background: var(--acc);
+        opacity: 1;
+      }
+      .k svg {
+        display: block;
+        width: 46px;
+        height: 46px;
+        fill: none;
+        stroke: var(--fg);
+        stroke-width: 2.6;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .k.ret svg {
+        stroke: var(--ink);
+        stroke-width: 3;
+      }
+      .go .k {
+        animation: corn 0.5s cubic-bezier(0.3, 1.6, 0.5, 1)
+          calc(var(--g2) + var(--d)) both;
+      }
+      @keyframes corn {
+        from {
+          opacity: 0;
+          transform: scale(0.2) rotate(var(--r));
+        }
+      }
+
+      /* KCIUK: płaski rysunek, tylko w animacji (w kadrze końcowym go nie ma) */
+      .thumb {
+        position: absolute;
+        width: 250px;
+        height: 1100px;
+        opacity: 0;
+        transform-origin: 125px 12px;
+        pointer-events: none;
+        filter: drop-shadow(0 24px 30px rgba(0, 0, 0, 0.45));
+      }
+      .thumb svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      .go .thumb {
+        animation: thumb 1.8s linear var(--g4) both;
+      }
+      /* stuknięcie w 44% (0,8 s z 1,8 s): kciuk dociska, puszcza i odjeżdża */
+      @keyframes thumb {
+        0% {
+          opacity: 1;
+          transform: translate(620px, 900px) rotate(-14deg);
+        }
+        30% {
+          opacity: 1;
+          transform: translate(-10px, -26px) rotate(-30deg);
+          animation-timing-function: cubic-bezier(0.5, 0, 0.7, 0.4);
+        }
+        44% {
+          opacity: 1;
+          transform: translate(0, 10px) rotate(-29deg) scale(0.95);
+          animation-timing-function: cubic-bezier(0.2, 0.8, 0.3, 1);
+        }
+        54% {
+          opacity: 1;
+          transform: translate(4px, -30px) rotate(-28deg);
+          animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.5);
+        }
+        100% {
+          opacity: 1;
+          transform: translate(700px, 1000px) rotate(-10deg);
+        }
+      }
+
+      .foot span:last-child {
+        color: var(--fg);
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <div
+        class="card"
+        id="card"
+        title="Kliknij albo naciśnij R, żeby odtworzyć animację od początku"
+      >
+        <div class="cam" id="cam">
+          <i class="ln v" style="left: 48px"></i
+          ><i class="ln v" style="left: 1031px"></i>
+          <i class="ln h" style="top: 126px"></i
+          ><i class="ln h" style="top: 960px"></i
+          ><i class="ln h" style="top: 1160px"></i
+          ><i class="ln h" style="top: 1806px"></i>
+          <i class="ln v s" style="left: 376px"></i
+          ><i class="ln v s" style="left: 704px"></i>
+
+          <div class="top in" style="--d: calc(var(--g1) + 0.05s)">
+            <b class="h"><i data-mark></i>AI Wrapped</b
+            ><span id="year"></span>
+          </div>
+
+          <div class="panel" id="panel">
+            <div class="cap" id="capBox"><p class="h" id="cap"></p></div>
+            <div class="field" id="field">
+              <span class="bot"><i data-mark></i></span><i class="sep"></i
+              ><i class="cur" id="cur"></i><i class="gap"></i
+              ><span class="send"><i data-arrow></i></span>
+            </div>
+          </div>
+
+          <div class="sugg" id="sugg"></div>
+          <div class="kb" id="kb"></div>
+
+          <div class="thumb" id="thumb">
+            <svg viewBox="0 0 250 1100" aria-hidden="true">
+              <path
+                d="M14 150 C14 62 62 8 125 8 C188 8 236 62 236 150 L244 1100 L6 1100 Z"
+                fill="#F1F1F1"
+              />
+              <rect x="58" y="34" width="134" height="168" rx="62" fill="#D4D4D4" />
+              <path
+                d="M70 360 Q125 384 180 360"
+                fill="none"
+                stroke="#C8C8C8"
+                stroke-width="7"
+                stroke-linecap="round"
+              />
+              <path
+                d="M84 396 Q125 412 166 396"
+                fill="none"
+                stroke="#C8C8C8"
+                stroke-width="6"
+                stroke-linecap="round"
+              />
+            </svg>
+          </div>
+
+          <div class="foot in" style="--d: var(--g5)">
+            <span id="user"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      (() => {
+        const $ = (id) => document.getElementById(id);
+        const q = new URLSearchParams(location.search),
+          card = $("card"),
+          cam = $("cam");
+        const D = window.DANE || {},
+          PW = D.powiedzonka || {};
+        const esc = (s) =>
+          String(s == null ? "" : s).replace(
+            /[&<>"]/g,
+            (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
+          );
+        const STATIC = q.has("static");
+
+        // Zestawy kolorów: 1-4 ciemne (czarne tło i neon), 5-6 jaskrawe (neonowe tło i czarny panel). Domyślnie 3.
+        const NEON = {
+          1: "#D6FF2E",
+          2: "#FF4FA3",
+          3: "#FF6A2B",
+          4: "#3FE0FF",
+          5: "#FFD60A",
+          6: "#FF5FA8",
+        };
+        const p = NEON[+q.get("p")] ? +q.get("p") : 3,
+          neon = NEON[p];
+        const vars =
+          p >= 5
+            ? {
+                bg: neon,
+                fg: "#0A0A0A",
+                acc: "#0A0A0A",
+                ink: neon,
+                muted: "rgba(0,0,0,.72)",
+                line: "rgba(0,0,0,.22)",
+                key: "rgba(255,255,255,.42)",
+                keyfn: "rgba(255,255,255,.2)",
+              }
+            : { acc: neon };
+        for (const k in vars) card.style.setProperty("--" + k, vars[k]);
+
+        // Oś czasu: g1 panel i pole, gc słowa podpisu, g2 klawisze, g3 podpowiedzi, g4 kciuk (stuknięcie g4 + 0,8 s), g5 stopka
+        const K = q.has("k") ? +q.get("k") || 0 : 1;
+        const TL = {
+          0: { g1: 0, gc: 0.55, g2: 1.9, g3: 2.8, g4: 4.3, g5: 5.9 },
+          // panel i pole stoją od pierwszej klatki (puste pole z kursorem w zbliżeniu), podpis wskakuje po odjeździe
+          1: { g1: -1.95, gc: 1.35, g2: 2.1, g3: 2.9, g4: 4.3, g5: 6.0 },
+        };
+        const T = TL[K] || TL[0];
+        ["g1", "gc", "g2", "g3", "g4", "g5"].forEach((k) =>
+          card.style.setProperty("--" + k, T[k] + "s"),
+        );
+        const TAP = 0.8;
+
+        // Liczby: tysiące rozdzielone twardą spacją od 10 000 (3004, 85 365)
+        const num = (n) => {
+          n = Math.round(+n || 0);
+          return n >= 10000 ? String(n).replace(/\B(?=(\d{3})+$)/g, "\u00a0") : String(n);
+        };
+
+        $("year").textContent = "#" + (D.rok || "");
+        $("user").textContent = D.uzytkownik || "";
+
+        // PODPIS (zatwierdzony, dosłownie). „co napiszesz” sklejone twardą spacją: żadne słowo samo w ostatniej linii.
+        const NB = "\u00a0";
+        const CAP = "Telefon już wie, co" + NB + "napiszesz";
+        let wi = 0;
+        $("cap").innerHTML = CAP.split(" ")
+          .map((w) => '<span class="w" style="--i:' + wi++ + '">' + esc(w) + "</span>")
+          .join(" ");
+
+        // TRZY PODPOWIEDZI: zwroty z największą liczbą
+        const top3 = (PW.zwroty || [])
+          .filter((z) => z && z.tekst)
+          .slice()
+          .sort((a, b) => (+b.liczba || 0) - (+a.liczba || 0))
+          .slice(0, 3);
+        $("sugg").innerHTML = top3
+          .map(
+            (z, i) =>
+              '<div class="sg' +
+              (i === 0 ? " first" : "") +
+              '" style="--d:' +
+              (i * 0.45).toFixed(2) +
+              's"><b class="h">' +
+              esc(z.tekst) +
+              '</b><span class="h" data-n="' +
+              (+z.liczba || 0) +
+              '">' +
+              num(z.liczba) +
+              "</span></div>",
+          )
+          .join("");
+
+        // KLAWIATURA: cztery rzędy, klawisze wyskakują jak popcorn (opóźnienie od lewego górnego rogu + los)
+        const ICON = {
+          shift: '<svg viewBox="0 0 24 24"><path d="M12 4 4 12h4.5v7h7v-7H20Z"/></svg>',
+          back: '<svg viewBox="0 0 24 24"><path d="M9 5h11v14H9l-6-7Z"/><path d="m12 9 5 6M17 9l-5 6"/></svg>',
+          globe:
+            '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c3 3 3 14 0 17M12 3.5c-3 3-3 14 0 17"/></svg>',
+          mic: '<svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>',
+          ret: '<svg viewBox="0 0 24 24"><path d="M19 5v6a3 3 0 0 1-3 3H5M9 10l-4 4 4 4"/></svg>',
+        };
+        // Enter neutralny: kolor karty zostaje dla wybranej podpowiedzi i pola wiadomości
+        const W = 82.8,
+          G = 14;
+        const ROWS = [
+          "qwertyuiop".split("").map((c) => ({ t: c })),
+          "asdfghjkl".split("").map((c) => ({ t: c })),
+          [{ i: "shift", w: 1.45, fn: 1 }]
+            .concat("zxcvbnm".split("").map((c) => ({ t: c })))
+            .concat([{ i: "back", w: 1.45, fn: 1 }]),
+          [
+            { i: "globe", w: 1.2, fn: 1 },
+            { i: "mic", w: 1.2, fn: 1 },
+            { t: "", w: 4.55 },
+            { t: ".", w: 1 },
+            { i: "ret", w: 1.95, fn: 1 },
+          ],
+        ];
+        let seed = 7;
+        const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+        $("kb").innerHTML = ROWS.map((row, r) => {
+          const keys = row
+            .map((k, c) => {
+              const w = (k.w || 1) * W + ((k.w || 1) - 1) * G;
+              const d = (r * 0.09 + c * 0.035 + rnd() * 0.12).toFixed(3);
+              const rot = Math.round(rnd() * 60 - 30);
+              const cls = "k" + (k.fn ? " fn" : "") + (k.ret ? " ret" : "");
+              return (
+                '<div class="' +
+                cls +
+                '" style="width:' +
+                w.toFixed(1) +
+                "px;--d:" +
+                d +
+                "s;--r:" +
+                rot +
+                'deg">' +
+                (k.i ? ICON[k.i] : esc(k.t)) +
+                "</div>"
+              );
+            })
+            .join("");
+          return '<div class="kr" style="top:' + r * 150 + 'px">' + keys + "</div>";
+        }).join("");
+
+        // Położenie elementu w układzie karty (bez transformacji animacji)
+        const box = (el) => {
+          let x = 0,
+            y = 0,
+            e = el;
+          while (e && e !== cam) {
+            x += e.offsetLeft;
+            y += e.offsetTop;
+            e = e.offsetParent;
+          }
+          return { x, y, w: el.offsetWidth, h: el.offsetHeight };
+        };
+
+        // UKŁAD: podpis jak największy w swoim polu (3 linie, próg 90 px), podpowiedzi mieszczą się w kolumnach
+        function layout() {
+          const cb = $("capBox"),
+            cp = $("cap");
+          let fs = 170;
+          cp.style.fontSize = fs + "px";
+          while ((cp.offsetHeight > cb.clientHeight || cp.scrollWidth > cb.clientWidth) && fs > 90)
+            cp.style.fontSize = (fs -= 2) + "px";
+          // jedna wielkość słów dla trzech kolumn (od 64 px w dół, próg 40 px), z oddechem przy liniach siatki
+          const bs = [...document.querySelectorAll(".sg b")];
+          let s = 64;
+          const inner = 328 - 56;
+          bs.forEach((b) => (b.style.fontSize = s + "px"));
+          while (bs.some((b) => b.scrollWidth > inner) && s > 40) {
+            s -= 2;
+            bs.forEach((b) => (b.style.fontSize = s + "px"));
+          }
+          // kciuk: czubek na środku pierwszej podpowiedzi
+          const first = document.querySelector(".sg.first b");
+          if (first) {
+            const b = box(first);
+            const th = $("thumb");
+            th.style.left = b.x + b.w / 2 - 125 + "px";
+            th.style.top = b.y + b.h / 2 - 12 + "px";
+          }
+        }
+        layout();
+        if (document.fonts) document.fonts.ready.then(layout);
+        window.__layout = layout;
+
+        // Liczby pod podpowiedziami lecą od zera, gdy podpowiedź wskakuje
+        let runId = 0;
+        function counters() {
+          const id = ++runId,
+            t0 = performance.now();
+          const list = [...document.querySelectorAll(".sg span[data-n]")].map((e, i) => ({
+            e,
+            to: +e.dataset.n,
+            start: (T.g3 + i * 0.45 + 0.18) * 1000,
+            dur: 700,
+          }));
+          list.forEach((c) => (c.e.textContent = "0"));
+          const ease = (t) => 1 - Math.pow(1 - t, 3);
+          (function frame(now) {
+            if (id !== runId) return;
+            let busy = false;
+            for (const c of list) {
+              const pr = Math.max(0, Math.min(1, (now - t0 - c.start) / c.dur));
+              c.e.textContent = num(c.to * ease(pr));
+              if (pr < 1) busy = true;
+            }
+            if (busy) requestAnimationFrame(frame);
+          })(t0);
+        }
+        card.addEventListener("play", counters);
+
+        /* KAMERA. shot(x, y, zoom, obrót) ustawia kamerę tak, żeby punkt (x, y) karty był na środku kadru. */
+        if (!K || !TL[K] || STATIC) return;
+        const shot = (x, y, z, r = 0) =>
+          `translate(540px,960px) rotate(${r}deg) scale(${z}) translate(${-x}px,${-y}px)`;
+        const FULL = shot(540, 960, 1, 0);
+        const cx = (x, z) => Math.max(540 / z, Math.min(1080 - 540 / z, x));
+        const cy = (y, z) => Math.max(960 / z, Math.min(1920 - 960 / z, y));
+        const EO = "cubic-bezier(.2,.8,.2,1)",
+          IO = "cubic-bezier(.6,0,.4,1)",
+          BACK = "cubic-bezier(.3,1.4,.5,1)",
+          LIN = "linear";
+        let running = [];
+
+        function path() {
+          const f = box($("field")),
+            fy = f.y + f.h / 2;
+          const sg = box($("sugg"));
+          const first = document.querySelector(".sg.first b");
+          const fb = first ? box(first) : { x: 212, y: 1060, w: 0, h: 0 };
+          const tx = fb.x + fb.w / 2,
+            ty = fb.y + fb.h / 2;
+          const tap = T.g4 + TAP;
+          const S = (x, y, z, r) => shot(cx(x, z), cy(y, z), z, r);
+          // zbliżenie na puste pole z kursorem (podpisu jeszcze nie ma), odjazd na cały panel, gdy wskakuje podpis,
+          // zjazd na klawiaturę, gdy klawisze wyskakują, pasek podpowiedzi,
+          // najazd na pierwszą podpowiedź przy stuknięciu, odjazd z odbiciem do pełnego kadru
+          return [
+            [0, S(420, fy, 1.95, -2.5), EO],
+            [0.95, S(440, fy - 10, 1.85, -1.2), IO],
+            [1.55, S(540, 560, 1.1, 0.4), LIN],
+            [2.1, S(540, 600, 1.12, 0), IO],
+            [2.8, S(540, sg.y + 330, 1.22, 0.6), EO],
+            [3.1, S(540, sg.y + 250, 1.28, 0), LIN],
+            [tap - 0.55, S(540, sg.y + 230, 1.32, 0.4), IO],
+            [tap, S(tx + 80, ty + 120, 1.75, 2.5), LIN],
+            [tap + 0.55, S(tx + 90, ty + 120, 1.8, 2), BACK],
+            [tap + 1.25, FULL, LIN],
+          ];
+        }
+
+        card.addEventListener("play", () => {
+          running.forEach((r) => r.cancel());
+          running = [];
+          const pth = path();
+          const total = pth[pth.length - 1][0];
+          running.push(
+            cam.animate(
+              pth.map(([t, tr, e]) => ({
+                transform: tr,
+                offset: t / total,
+                easing: e,
+              })),
+              { duration: total * 1000, fill: "both" },
+            ),
+          );
+        });
+      })();
+    </script>
+    <script src="base.js"></script>
+  </body>
+</html>

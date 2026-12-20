@@ -1,0 +1,893 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AI Wrapped: powiedzonka, termometr cierpliwości</title>
+    <script>
+      (function () {
+        var d = new URLSearchParams(location.search).get("d");
+        document.write(
+          '<script src="' + (d ? "dane-" + d : "dane") + '.js"><\/script>',
+        );
+      })();
+    </script>
+    <link rel="stylesheet" href="fonts.css" />
+    <link rel="stylesheet" href="base.css" />
+    <style>
+      /* KARTA POWIEDZONKA, UKŁAD 7 „TERMOMETR CIERPLIWOŚCI”. Wzór „limonka z pazurem” (D-2026-12-19-02),
+   dane z window.DANE.powiedzonka.
+   Adres:
+     ?p=1..6  zestaw kolorów (domyślnie 1, limonka; 5-6 jaskrawe odwrócone),
+     ?k=0..1  kamera (domyślnie 1: jazda za słupkiem, na końcu odjazd do pełnego kadru),
+     ?d=nazwa plik danych dane-<nazwa>.js (dane-maly.js = grzeczna mała historia),
+     ?static  gotowy kadr bez animacji.
+
+   SKALA (od dołu): strefa „anielsko” (grzeczności bez „przepraszam”, do 4, rosnąco), wyżej „no ale”
+   (albo „nie wiem”), na górze czerwona strefa (przekleństwa i obelgi, do 3, rosnąco), podpis szczytu
+   „krew Ci się gotuje N razy dziennie”, N = (K + O) / dni, zaokrąglone.
+   Wariant grzeczny (K + O = 0): skala kończy się na „no ale” albo „o co chodzi” (pierwsze, które jest
+   w danych; „nie wiem” tylko gdy brak obu), bez czerwonej strefy, podpis szczytu „najwyżej się dziwi”.
+
+   ANIMACJA (ok. 10 s, kadr końcowy stoi od ok. 6,3 s):
+     0,15 s       termometr spada z góry, ugina się i odbija; pasek stref rośnie od dołu;
+     0,7-1,4 s    słowa wjeżdżają z prawej z poślizgiem, jeszcze zgaszone;
+     1,5 s        słupek rusza; każde słowo zapala się i liczy od zera, gdy słupek je mija;
+                  przy „no ale” słupek waha się (spada i wraca), w czerwonej strefie przyspiesza,
+                  termometr drży;
+     szczyt       słupek uderza w koniec rurki, termometr podskakuje, z rurki bucha para (w pętli),
+                  podpis wbija się jak pieczątka, liczba przestrzeliwuje i wraca, karta się trzęsie.
+     Wariant grzeczny: słupek staje na górnym słowie, waha się, podpis wskakuje z przechyleniem, bez pary.
+   KAMERA k=1: start z bliska na bańce, jazda w górę za słupkiem, na szczycie odjazd z odbiciem
+     do pełnego kadru. k=0 bez kamery. */
+      .card {
+        --bg: #0a0a0a;
+        --fg: #fff;
+        --acc: #d6ff2e;
+        --ink: #0a0a0a;
+        --hot: #ff3b2f;
+        --muted: rgba(255, 255, 255, 0.56);
+        --line: rgba(255, 255, 255, 0.15);
+        --mid: color-mix(in srgb, var(--acc) 50%, var(--hot));
+        --glass: color-mix(in srgb, var(--fg) 6%, transparent);
+        --glassln: color-mix(in srgb, var(--fg) 42%, transparent);
+        --tick: color-mix(in srgb, var(--fg) 34%, transparent);
+        --g1: 0s;
+        --sh: 6s;
+        --tt: 6s;
+        --rb: 5s;
+        --rn: 1;
+        --hs: 6s;
+        color: var(--fg);
+      }
+      .cam {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1080px;
+        height: 1920px;
+        transform-origin: 0 0;
+        will-change: transform;
+      }
+
+      /* Trzęsienie całej karty: raz, gdy słupek uderza w szczyt */
+      .card.go.hot {
+        animation: shake 0.42s linear var(--sh);
+      }
+      @keyframes shake {
+        0%,
+        100% {
+          translate: 0 0;
+          rotate: 0deg;
+        }
+        12% {
+          translate: -14px 8px;
+          rotate: -0.8deg;
+        }
+        30% {
+          translate: 12px -7px;
+          rotate: 0.7deg;
+        }
+        50% {
+          translate: -8px 5px;
+          rotate: -0.4deg;
+        }
+        70% {
+          translate: 5px -3px;
+          rotate: 0.2deg;
+        }
+        85% {
+          translate: -2px 1px;
+        }
+      }
+
+      /* PODPIS SZCZYTU */
+      .hl {
+        position: absolute;
+        left: 72px;
+        right: 72px;
+        top: 160px;
+        font-size: 80px;
+        transform-origin: 0 60%;
+      }
+      .hl1 {
+        line-height: 1.04;
+      }
+      .hl2 {
+        line-height: 0.95;
+        white-space: nowrap;
+      }
+      .hl2 .hn {
+        display: inline-block;
+        font-size: 2.3em;
+        line-height: 0.9;
+        letter-spacing: -0.03em;
+        color: var(--hot);
+        margin-right: 0.12em;
+      }
+      .hl.calm {
+        font-size: 150px;
+      }
+      .hl.calm .hl1 {
+        line-height: 0.98;
+        text-wrap: balance;
+      }
+      .go .hl.boil {
+        animation: stamp 0.46s linear var(--hs) both;
+      }
+      @keyframes stamp {
+        0% {
+          opacity: 0;
+          transform: scale(2.3) rotate(-8deg);
+        }
+        60% {
+          opacity: 1;
+          transform: scale(0.93) rotate(1deg);
+        }
+        100% {
+          opacity: 1;
+          transform: none;
+        }
+      }
+      .go .hl.calm {
+        animation: wonder 0.9s cubic-bezier(0.3, 1.3, 0.5, 1) var(--hs) both;
+      }
+      @keyframes wonder {
+        0% {
+          opacity: 0;
+          transform: translateY(40px) scale(0.7);
+        }
+        45% {
+          opacity: 1;
+          transform: rotate(-4deg) scale(1.04);
+        }
+        70% {
+          transform: rotate(2.5deg);
+        }
+        100% {
+          opacity: 1;
+          transform: none;
+        }
+      }
+
+      /* TERMOMETR: rurka, bańka, słupek, podziałka; wszystko w układzie karty */
+      .thermo {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1080px;
+        height: 1920px;
+        pointer-events: none;
+        transform-origin: 300px 1765px;
+      }
+      .thermo svg {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1080px;
+        height: 1920px;
+        overflow: visible;
+      }
+      .go .thermo {
+        animation: tdrop 1s linear calc(var(--g1) + 0.15s) both;
+      }
+      .go.hot .thermo {
+        animation:
+          tdrop 1s linear calc(var(--g1) + 0.15s) both,
+          jolt 0.55s linear var(--tt),
+          buzz 0.07s linear var(--rb) var(--rn) alternate;
+      }
+      @keyframes tdrop {
+        0% {
+          transform: translateY(-1900px) rotate(-5deg);
+        }
+        46% {
+          transform: translateY(0) rotate(0) scale(1.06, 0.9);
+        }
+        62% {
+          transform: translateY(-60px) rotate(1.4deg) scale(0.97, 1.04);
+        }
+        78% {
+          transform: translateY(0) scale(1.03, 0.96);
+        }
+        90% {
+          transform: translateY(-12px) scale(0.99, 1.01);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      @keyframes jolt {
+        0% {
+          transform: none;
+        }
+        25% {
+          transform: translateY(-34px) scale(0.97, 1.04);
+        }
+        55% {
+          transform: translateY(0) scale(1.03, 0.96);
+        }
+        78% {
+          transform: translateY(-8px);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      @keyframes buzz {
+        from {
+          translate: -4px 0;
+        }
+        to {
+          translate: 4px 0;
+        }
+      }
+      .glass {
+        fill: var(--glass);
+        stroke: var(--glassln);
+        stroke-width: 6;
+      }
+      .chan {
+        fill: color-mix(in srgb, var(--fg) 9%, transparent);
+      }
+      .shine {
+        stroke: color-mix(in srgb, var(--fg) 24%, transparent);
+        stroke-width: 9;
+        stroke-linecap: round;
+        fill: none;
+      }
+      .mt {
+        stroke: var(--tick);
+        stroke-width: 3;
+      }
+      .bulb {
+        position: absolute;
+        left: 205px;
+        top: 1545px;
+        width: 190px;
+        height: 190px;
+        border-radius: 50%;
+        background: var(--acc);
+      }
+      .merc {
+        position: absolute;
+        left: 268px;
+        width: 64px;
+        bottom: 280px;
+        border-radius: 32px 32px 0 0;
+        background-repeat: no-repeat;
+        background-position: 50% 100%;
+        background-size: 64px 1040px;
+      }
+
+      /* PASEK STREF z lewej: anielsko, środek, czerwona strefa */
+      .seg {
+        position: absolute;
+        left: 128px;
+        width: 58px;
+        border-radius: 29px;
+        display: grid;
+        place-items: center;
+        transform-origin: 50% 100%;
+      }
+      .seg.za {
+        background: var(--acc);
+      }
+      .seg.zm {
+        background: var(--mid);
+      }
+      .seg.zr {
+        background: var(--hot);
+      }
+      .seg span {
+        writing-mode: vertical-rl;
+        transform: rotate(180deg);
+        font-size: 38px;
+        font-weight: 700;
+        letter-spacing: 0.03em;
+        color: var(--ink);
+        white-space: nowrap;
+      }
+      .go .seg {
+        animation: segup 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) var(--sd) both;
+      }
+      @keyframes segup {
+        from {
+          transform: scaleY(0);
+        }
+      }
+
+      /* SŁOWA NA SKALI: kreska od rurki, słowo i liczba */
+      .ent {
+        position: absolute;
+        left: 342px;
+        right: 72px;
+        height: 0;
+        display: flex;
+        align-items: center;
+      }
+      .entw {
+        display: flex;
+        align-items: center;
+        transform-origin: 0 50%;
+      }
+      .tk {
+        flex: none;
+        width: 92px;
+        height: 6px;
+        border-radius: 3px;
+        transform-origin: 0 50%;
+      }
+      .lw {
+        display: flex;
+        align-items: baseline;
+        gap: 0.3em;
+        margin-left: 22px;
+        white-space: nowrap;
+        font-size: 58px;
+        font-weight: 600;
+        line-height: 1;
+        transform-origin: 0 60%;
+      }
+      .lw b {
+        display: inline-block;
+        font-size: 1.22em;
+        letter-spacing: -0.02em;
+        line-height: 0.9;
+      }
+      .ent.big .lw {
+        font-size: 68px;
+      }
+      .ent.big .lw b {
+        font-size: 1.55em;
+      }
+      .za .tk {
+        background: var(--acc);
+      }
+      .za .lw b {
+        color: var(--acc);
+      }
+      .zm .tk {
+        background: var(--mid);
+      }
+      .zm .lw b {
+        color: var(--mid);
+      }
+      .zr .tk {
+        background: var(--hot);
+      }
+      .zr .lw b {
+        color: var(--hot);
+      }
+      .go .entw {
+        animation: skid 0.6s linear var(--a) both;
+      }
+      @keyframes skid {
+        0% {
+          transform: translateX(760px) skewX(-22deg);
+        }
+        62% {
+          transform: translateX(-20px) skewX(9deg);
+        }
+        82% {
+          transform: translateX(7px) skewX(-3deg);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      .go .lw {
+        animation: lit 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) var(--t) both;
+      }
+      @keyframes lit {
+        0% {
+          opacity: 0.22;
+          filter: grayscale(1);
+          transform: none;
+        }
+        30% {
+          opacity: 1;
+          filter: none;
+          transform: scale(1.17);
+        }
+        100% {
+          opacity: 1;
+          filter: none;
+          transform: none;
+        }
+      }
+      .go .lw b {
+        animation: glow 0.7s ease-out var(--t) both;
+      }
+      @keyframes glow {
+        0% {
+          text-shadow: none;
+        }
+        25% {
+          text-shadow: 0 0 26px currentColor;
+        }
+        100% {
+          text-shadow: none;
+        }
+      }
+      .go .tk {
+        animation: tk 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) var(--t) both;
+      }
+      @keyframes tk {
+        0% {
+          transform: scaleX(0.3);
+          filter: grayscale(1) brightness(0.5);
+        }
+        100% {
+          transform: none;
+          filter: none;
+        }
+      }
+
+      /* PARA nad rurką */
+      .steam {
+        position: absolute;
+        left: 200px;
+        top: 380px;
+        width: 200px;
+        height: 220px;
+        overflow: visible;
+      }
+      .steam path {
+        fill: none;
+        stroke: color-mix(in srgb, var(--fg) 78%, transparent);
+        stroke-width: 12;
+        stroke-linecap: round;
+        opacity: 0.75;
+        transform-box: fill-box;
+        transform-origin: 50% 100%;
+      }
+      .go .steam path {
+        animation: steam 1.8s ease-out var(--sd) infinite both;
+      }
+      @keyframes steam {
+        0% {
+          opacity: 0;
+          transform: translateY(46px) scale(0.6, 0.5);
+        }
+        28% {
+          opacity: 0.9;
+        }
+        100% {
+          opacity: 0;
+          transform: translateY(-90px) scale(1.25, 1.1);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <div
+        class="card"
+        id="card"
+        title="Kliknij albo naciśnij R, żeby odtworzyć animację od początku"
+      >
+        <div class="cam" id="cam">
+          <i class="ln v" style="left: 48px"></i
+          ><i class="ln v" style="left: 1031px"></i>
+          <i class="ln h" style="top: 126px"></i
+          ><i class="ln h" style="top: 1806px"></i>
+
+          <div class="top in" style="--d: calc(var(--g1) + 0.05s)">
+            <b class="h"><i data-mark></i>AI Wrapped</b><span id="year"></span>
+          </div>
+
+          <div class="hl h" id="hl"></div>
+
+          <div id="segs"></div>
+
+          <div class="thermo" id="thermo">
+            <svg viewBox="0 0 1080 1920" aria-hidden="true">
+              <path
+                class="glass"
+                d="M230 650 A70 70 0 0 1 370 650 L370 1536.4 A125 125 0 1 1 230 1536.4 Z"
+              />
+              <path class="chan" d="M268 632 A32 32 0 0 1 332 632 L332 1640 L268 1640 Z" />
+              <g id="mticks"></g>
+            </svg>
+            <div class="bulb"></div>
+            <div class="merc" id="merc"></div>
+            <svg viewBox="0 0 1080 1920" aria-hidden="true">
+              <path class="shine" d="M250 690 L250 1470" />
+            </svg>
+          </div>
+
+          <div id="ents"></div>
+
+          <svg class="steam" id="steam" viewBox="0 0 200 220" aria-hidden="true">
+            <path style="--sd: var(--s1)" d="M100 205 C72 180 128 150 100 122 S72 72 100 50" />
+            <path style="--sd: var(--s2)" d="M58 210 C36 188 80 162 58 138 S36 98 58 76" />
+            <path style="--sd: var(--s3)" d="M142 210 C120 188 164 162 142 138 S120 98 142 76" />
+          </svg>
+
+          <div class="foot in" id="foot">
+            <span id="user"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      (() => {
+        const $ = (id) => document.getElementById(id);
+        const q = new URLSearchParams(location.search),
+          card = $("card"),
+          cam = $("cam");
+        const D = window.DANE || {},
+          P = D.powiedzonka || {};
+        const esc = (s) =>
+          String(s == null ? "" : s).replace(
+            /[&<>"]/g,
+            (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
+          );
+        const NB = "\u00a0";
+
+        // Zestawy kolorów: 1-4 ciemne (czarne tło i neon), 5-6 jaskrawe (neonowe tło). Domyślnie 1 (limonka).
+        const NEON = {
+          1: "#D6FF2E",
+          2: "#FF4FA3",
+          3: "#FF6A2B",
+          4: "#3FE0FF",
+          5: "#FFD60A",
+          6: "#FF5FA8",
+        };
+        const p = NEON[+q.get("p")] ? +q.get("p") : 1,
+          neon = NEON[p];
+        const vars =
+          p >= 5
+            ? {
+                bg: neon,
+                fg: "#0A0A0A",
+                acc: "#0A0A0A",
+                ink: neon,
+                hot: p === 5 ? "#E0201A" : "#B3001E",
+                muted: "rgba(0,0,0,.75)",
+                line: "rgba(0,0,0,.22)",
+              }
+            : { acc: neon, hot: p === 3 ? "#FF2B3A" : "#FF3B2F" };
+        for (const k in vars) card.style.setProperty("--" + k, vars[k]);
+
+        // DANE: słowa na skali
+        const pos = (a) =>
+          (Array.isArray(a) ? a : []).filter((x) => x && x.tekst && +x.liczba > 0);
+        const asc = (a, b) => a.liczba - b.liczba,
+          desc = (a, b) => b.liczba - a.liczba;
+        const angel = pos(P.grzecznosci)
+          .filter((x) => x.tekst !== "przepraszam")
+          .sort(desc)
+          .slice(0, 4)
+          .sort(asc);
+        const red = pos([].concat(P.przeklenstwa || [], P.obelgi || []))
+          .sort(desc)
+          .slice(0, 3)
+          .sort(asc);
+        const sumK = (+P.K || 0) + (+P.O || 0) || red.reduce((s, x) => s + +x.liczba, 0);
+        const hot = red.length > 0 && sumK > 0;
+        const pool = pos([].concat(P.zwroty || [], P.pytajace || [], P.poczatki || []));
+        const find = (t) => pool.find((z) => z.tekst === t);
+        const mid = (hot ? ["no ale", "nie wiem"] : ["no ale", "o co chodzi", "nie wiem"])
+          .map(find)
+          .find(Boolean);
+
+        // Położenie słów na skali: strefy od dołu, między strefami przerwa 0,6 kroku
+        const slots = [];
+        let k = 0;
+        angel.forEach((e) => slots.push({ e, z: "a", k: k++ }));
+        if (mid) {
+          if (k) k += 0.6;
+          slots.push({ e: mid, z: "m", k: k++ });
+        }
+        if (hot) {
+          if (k) k += 0.6;
+          red.forEach((e) => slots.push({ e, z: "r", k: k++ }));
+        }
+        const maxK = slots.length ? slots[slots.length - 1].k : 0;
+        const YB = 1500,
+          YT = 660,
+          TUBE_TOP = 600,
+          BULB_Y = 1640;
+        const step = maxK > 0 ? Math.min(130, (YB - YT) / maxK) : 0;
+        slots.forEach((s) => (s.y = YB - s.k * step));
+
+        // OŚ CZASU (sekundy od startu): słupek rusza w START, każde słowo zapala się, gdy słupek je mija
+        const START = 1.5;
+        let t = START + 0.55;
+        const gapA = hot ? 0.42 : 0.55;
+        let hes = null;
+        slots.forEach((s, i) => {
+          const prev = slots[i - 1];
+          if (prev && prev.z !== s.z) t += s.z === "m" ? 0.2 : 0.02;
+          s.t = t;
+          if (s.z === "a") t += gapA;
+          else if (s.z === "m") {
+            hes = s;
+            t += 0.55 + (hot ? 0.24 : 0);
+          } else t += 0.22;
+        });
+        const last = slots[slots.length - 1];
+        // szczyt: przy złym wariancie słupek dobija do końca rurki, przy grzecznym staje na ostatnim słowie
+        const TEND = hot ? t + 0.02 : last ? last.t + (last === hes ? 0.55 : 0.1) : START;
+        const hs = TEND + (hot ? 0.06 : 0.12);
+        const S = (n, v) => card.style.setProperty("--" + n, v + "s");
+        S("hs", hs.toFixed(3));
+        S("sh", (TEND + 0.1).toFixed(3));
+        S("tt", (TEND - 0.02).toFixed(3));
+        const reds = slots.filter((s) => s.z === "r");
+        if (reds.length) {
+          S("rb", reds[0].t.toFixed(3));
+          card.style.setProperty("--rn", Math.max(1, Math.round((TEND - reds[0].t) / 0.07)));
+        } else card.style.setProperty("--rn", 0);
+        S("s1", (TEND + 0.02).toFixed(3));
+        S("s2", (TEND + 0.62).toFixed(3));
+        S("s3", (TEND + 1.22).toFixed(3));
+        if (hot) card.classList.add("hot");
+        $("steam").style.display = hot ? "" : "none";
+
+        // Liczby: polski zapis (4 cyfry razem, od 5 cyfr twarda spacja co trzy)
+        const fmtN = (v, dec) => {
+          const s = (+v).toFixed(dec || 0);
+          const [a, b] = s.split(".");
+          return (a.length >= 5 ? a.replace(/\B(?=(\d{3})+$)/g, NB) : a) + (b ? "," + b : "");
+        };
+
+        // SŁOWA
+        const glue = (s) => String(s).replace(/ +/g, NB);
+        $("ents").innerHTML = slots
+          .map((s, i) => {
+            const big = hot && s === last;
+            return (
+              '<div class="ent z' + s.z + (big ? " big" : "") +
+              '" style="top:' + s.y.toFixed(1) + "px;--t:" + s.t.toFixed(3) +
+              "s;--a:" + (0.7 + (slots.length - 1 - i) * 0.08).toFixed(2) +
+              's"><div class="entw"><i class="tk"></i><span class="lw"><span>' +
+              esc(glue(s.e.tekst)) + '</span><b class="h" data-v="' + +s.e.liczba +
+              '" data-st="' + s.t.toFixed(3) + '"' + (big ? ' data-ov="1.35" data-du="0.7"' : "") +
+              ">" + fmtN(s.e.liczba) + "</b></span></div></div>"
+            );
+          })
+          .join("");
+
+        // PASEK STREF: anielsko od dołu, środek, czerwona strefa do końca rurki
+        const segs = [];
+        const zoneY = (z) => slots.filter((s) => s.z === z).map((s) => s.y);
+        const half = step ? step * 0.45 : 60;
+        const bounds = [];
+        ["a", "m", "r"].forEach((z) => {
+          const ys = zoneY(z);
+          if (ys.length) bounds.push({ z, lo: Math.max(...ys), hi: Math.min(...ys) });
+        });
+        bounds.forEach((b, i) => {
+          const below = bounds[i - 1],
+            above = bounds[i + 1];
+          const bottom = below ? (below.hi + b.lo) / 2 - 5 : Math.min(1530, b.lo + half);
+          const top = above
+            ? (b.hi + above.lo) / 2 + 5
+            : b.z === "r"
+              ? TUBE_TOP + 12
+              : b.hi - half;
+          b.top = top;
+          b.bottom = bottom;
+          segs.push(
+            '<div class="seg z' + b.z + '" style="top:' + top.toFixed(1) + "px;height:" +
+              (bottom - top).toFixed(1) + "px;--sd:" + (0.45 + i * 0.25).toFixed(2) + 's">' +
+              (b.z === "a" ? "<span>anielsko</span>" : "") + "</div>",
+          );
+        });
+        $("segs").innerHTML = segs.join("");
+
+        // SŁUPEK: kolor od limonki (anielsko) przez środek do czerwieni, przypięty do rurki
+        const H = (y) => BULB_Y - y;
+        const merc = $("merc");
+        const bz = (z) => bounds.find((b) => b.z === z);
+        const stops = ["var(--acc) 0px"];
+        if (bz("m")) {
+          const bm = bz("m");
+          stops.push("var(--acc) " + (H(bm.bottom) - 30).toFixed(0) + "px");
+          stops.push("var(--mid) " + (H((bm.top + bm.bottom) / 2)).toFixed(0) + "px");
+        }
+        if (bz("r")) {
+          const br = bz("r");
+          stops.push((bz("m") ? "var(--mid) " : "var(--acc) ") + (H(br.bottom) - 30).toFixed(0) + "px");
+          stops.push("var(--hot) " + (H(br.bottom) + 40).toFixed(0) + "px");
+        }
+        merc.style.backgroundImage = "linear-gradient(to top, " + stops.join(", ") + ")";
+        const H0 = 95,
+          HTOP = BULB_Y - TUBE_TOP;
+        const HEND = hot ? HTOP : last ? H(last.y) : H0;
+        merc.style.height = HEND + "px";
+
+        // drobna podziałka na szkle
+        let mt = "";
+        for (let y = 640; y <= 1500; y += 34)
+          mt += '<line class="mt" x1="342" x2="361" y1="' + y + '" y2="' + y + '"/>';
+        $("mticks").innerHTML = mt;
+
+        // PODPIS SZCZYTU
+        const rok = D.rok || "";
+        $("year").textContent = "#" + rok;
+        const hl = $("hl");
+        if (hot) {
+          const dni = +P.dni || 365;
+          const per = sumK / dni;
+          const dec = per >= 1 ? 0 : 1;
+          const n = per >= 1 ? Math.round(per) : Math.round(per * 10) / 10;
+          const raz = n === 1 ? "raz" : "razy";
+          hl.className = "hl h boil";
+          hl.innerHTML =
+            '<div class="hl1">krew Ci się gotuje</div><div class="hl2"><b class="hn" data-v="' + n +
+            '" data-st="' + hs.toFixed(3) + '" data-du="0.9" data-ov="1.4"' +
+            (dec ? ' data-dec="1"' : "") + ">" + fmtN(n, dec) + "</b>" + raz + NB + "dziennie</div>";
+        } else {
+          hl.className = "hl h calm";
+          hl.innerHTML = '<div class="hl1">najwyżej się' + NB + "dziwi</div>";
+        }
+        $("user").textContent = D.uzytkownik || "";
+        $("foot").style.setProperty("--d", (TEND + 0.7).toFixed(2) + "s");
+
+        // UKŁAD: słowa i podpis mieszczą się w szerokości (bez schodzenia poniżej 40 px)
+        function layout() {
+          document.querySelectorAll(".lw").forEach((lw) => {
+            lw.style.fontSize = "";
+            const ent = lw.closest(".ent");
+            let fs = parseFloat(getComputedStyle(lw).fontSize);
+            const room = () => ent.clientWidth - 92 - 22;
+            while (lw.scrollWidth > room() && fs > 40) lw.style.fontSize = --fs + "px";
+          });
+          hl.style.fontSize = "";
+          let hf = parseFloat(getComputedStyle(hl).fontSize);
+          const over = () => [...hl.children].some((r) => r.scrollWidth > hl.clientWidth + 1);
+          while (over() && hf > 50) hl.style.fontSize = --hf + "px";
+        }
+        layout();
+        if (document.fonts) document.fonts.ready.then(layout);
+
+        // LICZNIKI: każda liczba liczy od zera, gdy słupek mija jej słowo
+        let run = 0;
+        function counters() {
+          const id = ++run,
+            t0 = performance.now();
+          const list = [...document.querySelectorAll("[data-v]")].map((e) => ({
+            e,
+            to: +e.dataset.v,
+            st: +e.dataset.st * 1000,
+            du: (+e.dataset.du || 0.5) * 1000,
+            ov: +e.dataset.ov || 0,
+            dec: +e.dataset.dec || 0,
+          }));
+          list.forEach((c) => {
+            c.e.style.minWidth = "";
+            c.e.textContent = fmtN(c.to, c.dec);
+            c.e.style.minWidth = c.e.offsetWidth + "px";
+            c.e.textContent = fmtN(0, c.dec);
+          });
+          const ease = (x) => 1 - Math.pow(1 - x, 3);
+          (function frame(now) {
+            if (id !== run) return;
+            let busy = false;
+            for (const c of list) {
+              const pr = Math.max(0, Math.min(1, (now - t0 - c.st) / c.du));
+              const v = !c.ov
+                ? c.to * ease(pr)
+                : pr < 0.65
+                  ? c.to * c.ov * ease(pr / 0.65)
+                  : c.to * (c.ov - (c.ov - 1) * ease((pr - 0.65) / 0.35));
+              c.e.textContent = fmtN(pr >= 1 ? c.to : c.dec ? v : Math.round(v), c.dec);
+              if (pr < 1) busy = true;
+            }
+            if (busy) requestAnimationFrame(frame);
+          })(t0);
+        }
+
+        // SŁUPEK W RUCHU: klatki kluczowe z osi czasu słów
+        let running = [];
+        function mercury() {
+          const kf = [
+            [0, H0, "linear"],
+            [START, H0, "ease-in"],
+          ];
+          slots.forEach((s) => {
+            kf.push([s.t, H(s.y), "linear"]);
+            if (s === hes) {
+              // waha się: spada, wraca, chwilę stoi
+              kf.push([s.t + 0.2, H(s.y) - 34, "ease-in-out"]);
+              kf.push([s.t + 0.4, H(s.y) + 10, "ease-in-out"]);
+              kf.push([s.t + 0.55, H(s.y), "linear"]);
+            }
+          });
+          if (hot) {
+            kf.push([TEND, HTOP, "ease-out"]);
+            kf.push([TEND + 0.14, HTOP - 40, "ease-in"]);
+            kf.push([TEND + 0.3, HTOP, "linear"]);
+          } else if (!hes || hes !== last) kf.push([TEND, HEND, "linear"]);
+          const total = kf[kf.length - 1][0] || 1;
+          running.push(
+            merc.animate(
+              kf.map(([tt, h, e]) => ({ height: h + "px", offset: tt / total, easing: e })),
+              { duration: total * 1000, fill: "both" },
+            ),
+          );
+          if (hot)
+            // na szczycie słupek kipi
+            running.push(
+              merc.animate(
+                [{ height: HTOP + "px" }, { height: HTOP - 12 + "px" }, { height: HTOP + "px" }],
+                { duration: 380, delay: (TEND + 0.3) * 1000, iterations: Infinity },
+              ),
+            );
+        }
+
+        /* KAMERA. shot(x, y, zoom, obrót) ustawia kamerę tak, żeby punkt (x, y) karty był na środku kadru. */
+        const K = q.has("k") ? +q.get("k") || 0 : 1;
+        const shot = (x, y, z, r = 0) =>
+          `translate(540px,960px) rotate(${r}deg) scale(${z}) translate(${-x}px,${-y}px)`;
+        const FULL = shot(540, 960, 1, 0);
+        const cy = (y, z) => Math.max(960 / z, Math.min(1920 - 960 / z, y));
+        const EO = "cubic-bezier(.2,.8,.2,1)",
+          BACK = "cubic-bezier(.3,1.35,.5,1)",
+          LIN = "linear";
+        function camera() {
+          if (K !== 1) return;
+          // z bliska bańka nie może wyjść za lewy brzeg kadru, a najdłuższe słowo za prawy
+          const cx0 = 490,
+            cx = 505,
+            z0 = 1.5,
+            z1 = 1.4;
+          const pth = [
+            [0, shot(cx0, cy(1440, z0), z0, -2.5), EO],
+            [START, shot(cx0, cy(1420, z0), z0, -1), LIN],
+          ];
+          slots.forEach((s) =>
+            pth.push([s.t, shot(cx, cy(s.y + 80, z1), z1, s.z === "r" ? 0.8 : 0), LIN]),
+          );
+          const endY = hot ? 640 : last ? last.y - 40 : 960;
+          pth.push([TEND + 0.05, shot(cx, cy(endY, 1.42), 1.42, hot ? 1.2 : 0.4), BACK]);
+          pth.push([TEND + 0.95, FULL, LIN]);
+          // czasy rosnące
+          for (let i = 1; i < pth.length; i++)
+            if (pth[i][0] <= pth[i - 1][0]) pth[i][0] = pth[i - 1][0] + 0.01;
+          const total = pth[pth.length - 1][0];
+          running.push(
+            cam.animate(
+              pth.map(([tt, tr, e]) => ({ transform: tr, offset: tt / total, easing: e })),
+              { duration: total * 1000, fill: "both" },
+            ),
+          );
+        }
+
+        card.addEventListener("play", () => {
+          running.forEach((r) => r.cancel());
+          running = [];
+          mercury();
+          camera();
+          counters();
+        });
+      })();
+    </script>
+    <script src="base.js"></script>
+  </body>
+</html>

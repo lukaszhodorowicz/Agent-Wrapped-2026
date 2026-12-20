@@ -1,0 +1,261 @@
+/* Wspólny styl serii kart AI Wrapped.
+   Karta 1080 x 1920 (format relacji), skala przez --s, zawsze na środku okna.
+   Każda karta ustawia własny kolor akcentu w zmiennej --acc. Reszta jest wspólna:
+   czerń, cienkie linie siatki, zaokrąglony panel w kolorze akcentu, czarne kapsuły ze strzałką.
+   Nagłówki i liczby: Bricolage Grotesque 700, litery zbite o -0,012em. Tekst: Figtree.
+   Bez animacji karta jest kompletna (adres z ?static daje gotowy kadr). Animacje tylko pod klasą .go. */
+:root {
+  --bg: #0a0a0a;
+  --acc: #d6ff2e;
+  --ink: #0a0a0a;
+  --muted: rgba(255, 255, 255, 0.56);
+  --line: rgba(255, 255, 255, 0.15);
+}
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+html,
+body {
+  height: 100%;
+  background: #000;
+  overflow: hidden;
+}
+.stage {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+}
+.card {
+  width: 1080px;
+  height: 1920px;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  overflow: hidden;
+  transform: translate(-50%, -50%) scale(var(--s, 0.4));
+  background: var(--bg);
+  color: #fff;
+  font-family: Figtree, "Helvetica Neue", Arial, sans-serif;
+  font-weight: 500;
+  cursor: pointer;
+}
+.h {
+  font-family: "Bricolage Grotesque", "Arial Black", Arial, sans-serif;
+  font-weight: 700;
+  letter-spacing: -0.012em;
+}
+.acc {
+  color: var(--acc);
+}
+.mut {
+  color: var(--muted);
+}
+
+/* Wejścia */
+.go .in {
+  animation: in 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) var(--d, 0s) both;
+}
+@keyframes in {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+.go .pop {
+  animation: pop 0.6s cubic-bezier(0.3, 1.5, 0.5, 1) var(--d, 0s) both;
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+.go .up {
+  animation: up 0.8s cubic-bezier(0.2, 0.9, 0.2, 1) var(--d, 0.2s) both;
+}
+@keyframes up {
+  from {
+    opacity: 0;
+    transform: translateY(46px) scale(0.95);
+  }
+}
+
+/* Cienkie linie siatki */
+.ln {
+  position: absolute;
+  background: var(--line);
+}
+.ln.v {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  transform-origin: top;
+}
+.ln.h {
+  left: 0;
+  right: 0;
+  height: 1px;
+  transform-origin: left;
+}
+.go .ln.v {
+  animation: lnv 1s cubic-bezier(0.7, 0, 0.2, 1) both;
+}
+.go .ln.h {
+  animation: lnh 1s cubic-bezier(0.7, 0, 0.2, 1) 0.1s both;
+}
+@keyframes lnv {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes lnh {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+/* Nagłówek i stopka karty */
+.top {
+  position: absolute;
+  top: 44px;
+  left: 72px;
+  right: 72px;
+  height: 56px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.top b {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 32px;
+}
+.top span {
+  font-size: 26px;
+  color: var(--muted);
+}
+.mark {
+  display: block;
+  width: 30px;
+  height: 30px;
+  fill: var(--acc);
+}
+.foot {
+  position: absolute;
+  top: 1836px;
+  left: 72px;
+  right: 72px;
+  display: flex;
+  justify-content: space-between;
+  font-size: 24px;
+  font-weight: 600;
+}
+.foot span:last-child {
+  font-weight: 500;
+  color: var(--muted);
+}
+
+/* Panel w kolorze akcentu, kapsuła ze strzałką, okrągły znaczek */
+.panel {
+  position: absolute;
+  left: 72px;
+  right: 72px;
+  border-radius: 48px;
+  background: var(--acc);
+  color: var(--ink);
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 18px;
+  height: 68px;
+  border-radius: 34px;
+  background: var(--ink);
+  color: #fff;
+  padding: 0 10px 0 30px;
+  font-size: 28px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.btn i {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--acc);
+  display: grid;
+  place-items: center;
+}
+.arrow {
+  display: block;
+  width: 24px;
+  height: 24px;
+  stroke: var(--ink);
+  stroke-width: 3;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.go .btn .arrow {
+  animation: nudge 1.6s ease-in-out 3s infinite;
+}
+@keyframes nudge {
+  50% {
+    transform: translateX(5px);
+  }
+}
+.badge {
+  position: absolute;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  background: var(--ink);
+  display: grid;
+  place-items: center;
+}
+.badge .mark {
+  width: 40px;
+  height: 40px;
+}
+.tag {
+  display: inline-flex;
+  align-items: center;
+  height: 56px;
+  padding: 0 24px;
+  border-radius: 28px;
+  border: 2px solid rgba(255, 255, 255, 0.4);
+  font-size: 24px;
+  color: rgba(255, 255, 255, 0.86);
+  white-space: nowrap;
+}
+
+/* Trzy liczby w kolumnach siatki (dół karty) */
+.stats {
+  position: absolute;
+  left: 48px;
+  width: 984px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+.st {
+  padding: 44px 34px 0;
+}
+.st b {
+  display: block;
+  line-height: 0.92;
+  color: var(--acc);
+}
+.st b small {
+  font-size: 0.42em;
+  letter-spacing: 0;
+  margin-left: 0.12em;
+}
+.st > span {
+  display: block;
+  margin-top: 18px;
+  font-size: 25px;
+  line-height: 1.25;
+  color: rgba(255, 255, 255, 0.86);
+}

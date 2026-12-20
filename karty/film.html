@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <title>AI Wrapped: scena przejścia do filmu</title>
+    <style>
+      /* Scena jednego przejścia w filmie (bin/film.py). Dwie warstwy to klatki kart 1080 x 1920:
+         #fa = karta, która schodzi, #fb = karta następna. film.py podmienia klatki, odpala przejście
+         i robi zrzut każdej klatki na wirtualnym zegarze. Sama strona nic nie pokazuje. */
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      html,
+      body {
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+        background: #000;
+      }
+      .stage {
+        position: fixed;
+        left: 0;
+        top: 0;
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+        background: #000;
+      }
+      .stage img {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        background: #000;
+      }
+      #fx {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        z-index: 5;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage" id="stage">
+      <img id="fa" alt="" /><img id="fb" alt="" />
+      <div id="fx"></div>
+    </div>
+    <script>
+      // Przejścia skopiowane z zatwierdzonego wzoru przejść (szablon-zatwierdzony/przejscia.html, poza repozytorium)
+      // (MOVES, te same klatki kluczowe, czasy i krzywe). Różnice wobec wzoru:
+      // 1. warstwy to obrazy klatek kart zamiast iframe z ?static (karta następna gra już swoje wejście),
+      // 2. rozmycie szarpnięcia: wzór miał blur(10px) na scenie szerokiej ok. 427 px, tu kadr ma 1080 px,
+      //    więc film.py podaje rozmycie przeliczone na kadr (ROZMYCIE),
+      // 3. punkt wjazdu w panel: wzór miał "50% 21%", czyli środek panelu karty kalendarza; film.py podaje
+      //    środek panelu karty, która schodzi (PUNKT).
+      const stage = document.getElementById("stage"),
+        fx = document.getElementById("fx");
+      const BACK = "cubic-bezier(.3,1.4,.5,1)",
+        CUT = "cubic-bezier(.7,0,.2,1)";
+      let cur = document.getElementById("fa"),
+        nxt = document.getElementById("fb");
+      cur.style.zIndex = 2;
+      nxt.style.zIndex = 1;
+      let ROZMYCIE = 10,
+        PUNKT = "50% 21%";
+
+      // Każde przejście dostaje kolor następnej karty i zwraca czas trwania w ms
+      const MOVES = {
+        wipe(color) {
+          nxt.style.zIndex = 3;
+          nxt.animate(
+            [
+              { clipPath: "polygon(130% 0,130% 0,110% 100%,110% 100%)" },
+              { clipPath: "polygon(-30% 0,130% 0,110% 100%,-50% 100%)" },
+            ],
+            { duration: 720, easing: CUT, fill: "both" },
+          );
+          const band = document.createElement("div");
+          band.style.cssText =
+            "position:absolute;top:-10%;height:120%;width:26%;transform:skewX(-11deg);background:" +
+            color;
+          fx.appendChild(band);
+          band.animate([{ left: "112%" }, { left: "-48%" }], {
+            duration: 720,
+            easing: CUT,
+            fill: "both",
+          });
+          return 760;
+        },
+        dive() {
+          cur.style.transformOrigin = nxt.style.transformOrigin = PUNKT;
+          cur.animate(
+            [
+              { transform: "scale(1)", opacity: 1 },
+              { transform: "scale(5.2)", opacity: 1, offset: 0.85 },
+              { transform: "scale(6.2)", opacity: 0 },
+            ],
+            {
+              duration: 520,
+              easing: "cubic-bezier(.6,0,.9,.3)",
+              fill: "forwards",
+            },
+          );
+          nxt.animate(
+            [{ transform: "scale(1.8)" }, { transform: "scale(1)" }],
+            { duration: 640, delay: 400, easing: BACK, fill: "backwards" },
+          );
+          return 1060;
+        },
+        drop() {
+          cur.style.transformOrigin = "0 0";
+          nxt.style.transformOrigin = "50% 50%";
+          cur.animate(
+            [
+              { transform: "none" },
+              { transform: "rotate(7deg)", offset: 0.28 },
+              { transform: "translateY(128%) rotate(24deg)" },
+            ],
+            {
+              duration: 680,
+              easing: "cubic-bezier(.5,0,.9,.5)",
+              fill: "forwards",
+            },
+          );
+          nxt.animate(
+            [{ transform: "scale(.86)" }, { transform: "scale(1)" }],
+            { duration: 620, delay: 180, easing: BACK, fill: "backwards" },
+          );
+          return 840;
+        },
+        bars(color) {
+          const N = 8,
+            bars = [];
+          for (let i = 0; i < N; i++) {
+            const b = document.createElement("div");
+            b.style.cssText =
+              "position:absolute;left:0;width:100%;top:" +
+              (i * 100) / N +
+              "%;height:" +
+              (100 / N + 0.3) +
+              "%;background:" +
+              (i % 2 ? "#0A0A0A" : color) +
+              ";transform:scaleX(0)";
+            fx.appendChild(b);
+            bars.push(b);
+            b.style.transformOrigin = i % 2 ? "100% 50%" : "0 50%";
+            b.animate(
+              [{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }],
+              { duration: 300, delay: i * 35, easing: CUT, fill: "forwards" },
+            );
+          }
+          setTimeout(() => {
+            cur.style.opacity = 0;
+            bars.forEach((b, i) => {
+              b.style.transformOrigin = i % 2 ? "0 50%" : "100% 50%";
+              b.animate(
+                [{ transform: "scaleX(1)" }, { transform: "scaleX(0)" }],
+                { duration: 320, delay: i * 35, easing: CUT, fill: "forwards" },
+              );
+            });
+          }, 600);
+          return 1240;
+        },
+        whip() {
+          nxt.style.zIndex = 3;
+          cur.animate(
+            [
+              { transform: "none", filter: "blur(0px)" },
+              {
+                transform: "translateX(-128%) skewX(-14deg)",
+                filter: "blur(" + ROZMYCIE + "px)",
+              },
+            ],
+            {
+              duration: 300,
+              easing: "cubic-bezier(.7,0,1,.5)",
+              fill: "forwards",
+            },
+          );
+          nxt.animate(
+            [
+              {
+                transform: "translateX(128%) skewX(-14deg)",
+                filter: "blur(" + ROZMYCIE + "px)",
+              },
+              { transform: "none", filter: "blur(0px)" },
+            ],
+            { duration: 480, delay: 170, easing: BACK, fill: "backwards" },
+          );
+          return 700;
+        },
+      };
+
+      // Sterowanie z film.py
+      const ustaw = (img, src) => {
+        if (img.getAttribute("src") === src) return Promise.resolve();
+        img.src = src;
+        return img.decode();
+      };
+      window.__film = {
+        klatki: (a, b) => Promise.all([ustaw(cur, a), ustaw(nxt, b)]).then(() => 1),
+        start(typ, kolor, punkt, rozmycie) {
+          if (!MOVES[typ]) throw new Error("nie ma przejścia: " + typ);
+          if (punkt) PUNKT = punkt;
+          if (rozmycie) ROZMYCIE = rozmycie;
+          return MOVES[typ](kolor);
+        },
+      };
+    </script>
+  </body>
+</html>

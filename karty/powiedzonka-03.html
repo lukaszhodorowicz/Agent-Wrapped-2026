@@ -1,0 +1,615 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AI Wrapped: powiedzonka, stos kul</title>
+    <script>
+      (function () {
+        var d = new URLSearchParams(location.search).get("d");
+        document.write(
+          '<script src="' + (d ? "dane-" + d : "dane") + '.js"><\/script>',
+        );
+      })();
+    </script>
+    <link rel="stylesheet" href="fonts.css" />
+    <link rel="stylesheet" href="base.css" />
+    <style>
+      /* KARTA POWIEDZONKA, UKŁAD 3 „Stos kul” [G] (nowy 19.12.2026 w miejsce plakatu festiwalu, odrzuconego przez autora).
+   Wzór „limonka z pazurem” (D-2026-12-19-02). Dane z window.DANE.powiedzonka,
+   rok z DANE.rok, stopka z DANE.uzytkownik.
+   Adres:
+     ?p=1..6  zestaw kolorów (domyślnie 3, pomarańcz; 5-6 jaskrawe odwrócone),
+     ?k=0..1  kamera (domyślnie 1),
+     ?d=nazwa plik danych dane-<nazwa>.js,
+     ?static  gotowy kadr bez animacji.
+   Pomysł: każdy z 7-9 najczęstszych zwrotów to kula; pole kuli odpowiada liczbie wystąpień. Kule spadają na dno karty
+   i układają się w stos, największa spada ostatnia i ląduje na szczycie.
+   Tekst na karcie: nagłówek (do zatwierdzenia przez autora), zwroty i liczby z danych. Nic więcej.
+   Stos liczy prosta symulacja (grawitacja, odbicia, tarcie) przy wczytaniu karty, deterministycznie z samych liczb:
+   ten sam wynik daje animacja i ?static. Skala kul: największa, przy której stos mieści się pod nagłówkiem i stoi.
+
+   ANIMACJA (ok. 6,3 s ruchu, potem kadr końcowy stoi):
+     0,15 s       nagłówek wbija się jak pieczątka;
+     0,6-3,9 s    kule spadają po kolei od najmniejszej, co 0,42 s; każda odbija się i przy uderzeniu spłaszcza;
+     4,3 s        największa kula spada ostatnia; ok. 4,8 s ląduje na szczycie stosu: fala uderzenia,
+                  stos ugina się od niej na boki, karta się trzęsie;
+     5,6-6,2 s    stos się uspokaja; 5,9 s stopka.
+   KAMERA (k=1): z bliska na nagłówku, zjazd na dno, gdy spadają pierwsze kule, powolny odjazd, gdy stos rośnie;
+     przy upadku największej kuli lekki odjazd, uderzenie z najazdem i obrotem, potem odjazd z odbiciem
+     do pełnego kadru (ok. 1,1 s po uderzeniu). k=0 bez kamery. */
+      .card {
+        --bg: #0a0a0a;
+        --fg: #fff;
+        --acc: #ff6a2b;
+        --ink: #0a0a0a;
+        --muted: rgba(255, 255, 255, 0.56);
+        --line: rgba(255, 255, 255, 0.15);
+        --ball: #161616;
+        --rim: rgba(255, 255, 255, 0.3);
+        --bfg: #fff;
+        --bnum: var(--acc);
+        --wfill: var(--acc);
+        --wfg: var(--ink);
+        --tfoot: 5.9s;
+        color: var(--fg);
+      }
+      .cam {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1080px;
+        height: 1920px;
+        transform-origin: 0 0;
+        will-change: transform;
+      }
+
+      /* NAGŁÓWEK */
+      .head {
+        position: absolute;
+        left: 72px;
+        right: 72px;
+        top: 168px;
+        font-size: 88px;
+        line-height: 0.98;
+        transform-origin: 0 50%;
+      }
+      .head span {
+        display: block;
+        white-space: nowrap;
+      }
+      .go .head {
+        animation: stamp 0.42s linear 0.15s both;
+      }
+      @keyframes stamp {
+        0% {
+          opacity: 0;
+          transform: scale(2.2) rotate(-6deg);
+        }
+        60% {
+          opacity: 1;
+          transform: scale(0.94) rotate(1deg);
+        }
+        100% {
+          opacity: 1;
+          transform: none;
+        }
+      }
+
+      /* KULE */
+      .ball {
+        position: absolute;
+        left: 0;
+        top: 0;
+        will-change: transform;
+      }
+      .bi {
+        position: absolute;
+        inset: 0;
+        border-radius: 50%;
+        background: var(--ball);
+        box-shadow: inset 0 0 0 3px var(--rim);
+        color: var(--bfg);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        transform-origin: 50% 100%;
+      }
+      .bt {
+        line-height: 1;
+      }
+      .bt span {
+        display: block;
+        white-space: nowrap;
+      }
+      .bn {
+        line-height: 1;
+        color: var(--bnum);
+        white-space: nowrap;
+      }
+      .win {
+        z-index: 3;
+      }
+      .win .bi {
+        background: var(--wfill);
+        box-shadow: none;
+        color: var(--wfg);
+      }
+      .win .bn {
+        color: var(--wfg);
+      }
+      /* fala uderzenia największej kuli */
+      .wave {
+        position: absolute;
+        inset: 0;
+        border-radius: 50%;
+        border: 6px solid var(--acc);
+        opacity: 0;
+        pointer-events: none;
+      }
+      .foot span:last-child {
+        color: var(--fg);
+        font-weight: 600;
+      }
+      .go .foot {
+        animation: in 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) var(--tfoot) both;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <div
+        class="card"
+        id="card"
+        title="Kliknij albo naciśnij R, żeby odtworzyć animację od początku"
+      >
+        <div class="cam" id="cam">
+          <i class="ln v" style="left: 48px"></i
+          ><i class="ln v" style="left: 1031px"></i>
+          <i class="ln h" style="top: 126px"></i
+          ><i class="ln h" style="top: 1806px"></i>
+
+          <div class="top in" style="--d: 0.05s">
+            <b class="h"><i data-mark></i>AI Wrapped</b
+            ><span id="year"></span>
+          </div>
+
+          <div class="head h" id="head"></div>
+
+          <div id="pile"></div>
+
+          <div class="foot" id="foot">
+            <span id="user"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      (() => {
+        const $ = (id) => document.getElementById(id);
+        const q = new URLSearchParams(location.search),
+          card = $("card"),
+          cam = $("cam");
+        const D = window.DANE || {},
+          PW = D.powiedzonka || {};
+        const esc = (s) =>
+          String(s == null ? "" : s).replace(
+            /[&<>"]/g,
+            (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
+          );
+
+        // Zestawy kolorów: 1-4 ciemne (czarne tło i neon), 5-6 jaskrawe (neonowe tło, czarne kule). Domyślnie 3.
+        const NEON = {
+          1: "#D6FF2E",
+          2: "#FF4FA3",
+          3: "#FF6A2B",
+          4: "#3FE0FF",
+          5: "#FFD60A",
+          6: "#FF5FA8",
+        };
+        const p = NEON[+q.get("p")] ? +q.get("p") : 3,
+          neon = NEON[p];
+        const vars =
+          p >= 5
+            ? {
+                bg: neon,
+                fg: "#0A0A0A",
+                acc: "#0A0A0A",
+                ink: neon,
+                muted: "rgba(0,0,0,.75)",
+                line: "rgba(0,0,0,.22)",
+                ball: neon,
+                rim: "#0A0A0A",
+                bfg: "#0A0A0A",
+                bnum: "#0A0A0A",
+                wfill: "#0A0A0A",
+                wfg: neon,
+              }
+            : { acc: neon };
+        for (const k in vars) card.style.setProperty("--" + k, vars[k]);
+        const K = q.has("k") ? +q.get("k") || 0 : 1;
+        const STATIC = q.has("static");
+
+        const NB = "\u00a0";
+        // 4-cyfrowe liczby bez odstępu (3004), od 10 000 z twardą spacją
+        const num = (n) => (n >= 10000 ? String(n).replace(/\B(?=(\d{3})+$)/g, NB) : String(n));
+
+        // TEKSTY
+        const rok = D.rok || "";
+        $("year").textContent = "#" + rok;
+        $("head").innerHTML = "<span>Twoje</span><span>najczęstsze" + NB + "zwroty</span>";
+        $("user").textContent = D.uzytkownik || "";
+
+        // ZWROTY: 9 najczęstszych, malejąco
+        const list = (PW.zwroty || [])
+          .filter((z) => z && z.tekst && +z.liczba > 0)
+          .slice()
+          .sort((a, b) => (+b.liczba || 0) - (+a.liczba || 0))
+          .slice(0, 9);
+        const n = list.length;
+        if (!n) return;
+
+        /* SYMULACJA STOSU. Kule spadają po kolei (od najmniejszej, największa ostatnia) między pionowymi liniami siatki
+           na dolną linię. Wynik: klatki co 1/60 s, położenia końcowe i chwila pierwszego uderzenia każdej kuli. */
+        const WL = 50,
+          WR = 1030,
+          FLOOR = 1805,
+          CEIL = 392,
+          G = 7000,
+          T_FIRST = 0.6,
+          GAP = 0.42,
+          T_LAST_EXTRA = 0.35,
+          T_CALM = 5.6,
+          CALM_DUR = 0.6,
+          T_END = 6.6;
+        // miejsca zrzutu (ułamek szerokości) w kolejności spadania; ostatnia = największa kula
+        const FX = [0.18, 0.82, 0.5, 0.3, 0.72, 0.12, 0.88, 0.42];
+        const order = list.map((z, i) => i).reverse(); // od najmniejszej
+        const T0 = [],
+          FXi = [];
+        order.forEach((idx, k) => {
+          const last = k === n - 1;
+          T0[idx] = last && n > 1 ? T_FIRST + (n - 2) * GAP + GAP + T_LAST_EXTRA : T_FIRST + k * GAP;
+          FXi[idx] = last ? 0.55 : FX[k % FX.length];
+        });
+
+        function simulate(R) {
+          const m = R.map((r) => r * r),
+            P = R.map(() => [0, 0]),
+            V = R.map(() => [0, 0]),
+            on = R.map(() => false),
+            hit = R.map(() => null),
+            X = R.map((r, i) => WL + r + FXi[i] * (WR - WL - 2 * r));
+          const dt = 1 / 240,
+            steps = Math.ceil(T_END / dt),
+            frames = [];
+          for (let s = 0; s <= steps; s++) {
+            const t = s * dt;
+            for (let i = 0; i < n; i++)
+              if (!on[i] && t >= T0[i]) {
+                on[i] = true;
+                P[i] = [X[i], -R[i] - 30];
+                V[i] = [0, 0];
+              }
+            const calm = t > T_CALM ? Math.min(1, (t - T_CALM) / CALM_DUR) : 0;
+            const damp = 1 - 0.002 - calm * 0.08;
+            for (let i = 0; i < n; i++) {
+              if (!on[i]) continue;
+              V[i][1] += G * dt;
+              V[i][0] *= damp;
+              V[i][1] *= damp;
+              P[i][0] += V[i][0] * dt;
+              P[i][1] += V[i][1] * dt;
+            }
+            for (let it = 0; it < 6; it++) {
+              for (let i = 0; i < n; i++) {
+                if (!on[i]) continue;
+                const r = R[i];
+                if (P[i][1] + r > FLOOR) {
+                  P[i][1] = FLOOR - r;
+                  if (V[i][1] > 0) {
+                    if (hit[i] == null && V[i][1] > 300) hit[i] = { t, s: V[i][1] };
+                    V[i][1] = V[i][1] > 250 ? -0.32 * V[i][1] : 0;
+                    V[i][0] *= 0.92;
+                  }
+                }
+                if (P[i][0] - r < WL) {
+                  P[i][0] = WL + r;
+                  if (V[i][0] < 0) V[i][0] *= -0.2;
+                }
+                if (P[i][0] + r > WR) {
+                  P[i][0] = WR - r;
+                  if (V[i][0] > 0) V[i][0] *= -0.2;
+                }
+              }
+              for (let i = 0; i < n; i++)
+                for (let j = i + 1; j < n; j++) {
+                  if (!on[i] || !on[j]) continue;
+                  const dx = P[j][0] - P[i][0],
+                    dy = P[j][1] - P[i][1],
+                    d = Math.hypot(dx, dy) || 1e-6,
+                    ov = R[i] + R[j] - d;
+                  if (ov <= 0) continue;
+                  const nx = dx / d,
+                    ny = dy / d,
+                    wi = 1 / m[i],
+                    wj = 1 / m[j],
+                    ws = wi + wj;
+                  P[i][0] -= nx * ov * (wi / ws);
+                  P[i][1] -= ny * ov * (wi / ws);
+                  P[j][0] += nx * ov * (wj / ws);
+                  P[j][1] += ny * ov * (wj / ws);
+                  const rvx = V[j][0] - V[i][0],
+                    rvy = V[j][1] - V[i][1],
+                    vn = rvx * nx + rvy * ny;
+                  if (vn < 0) {
+                    const e = -vn > 250 ? 0.32 : 0;
+                    if (-vn > 300) {
+                      const upper = ny > 0 ? i : j; // uderza ta, która jest wyżej
+                      if (hit[upper] == null) hit[upper] = { t, s: -vn };
+                    }
+                    const J = (-(1 + e) * vn) / ws;
+                    V[i][0] -= J * wi * nx;
+                    V[i][1] -= J * wi * ny;
+                    V[j][0] += J * wj * nx;
+                    V[j][1] += J * wj * ny;
+                    const tx = -ny,
+                      ty = nx,
+                      vt = rvx * tx + rvy * ty,
+                      lim = 0.2 * Math.abs(J),
+                      Jt = Math.max(-lim, Math.min(lim, -vt / ws));
+                    V[i][0] -= Jt * wi * tx;
+                    V[i][1] -= Jt * wi * ty;
+                    V[j][0] += Jt * wj * tx;
+                    V[j][1] += Jt * wj * ty;
+                  }
+                }
+            }
+            if (s % 4 === 0)
+              frames.push({ t, p: P.map((v, i) => (on[i] ? [v[0], v[1]] : [X[i], -R[i] - 30])) });
+          }
+          return { frames, end: P.map((v) => [v[0], v[1]]), hit, X };
+        }
+
+        // Skala: pole kuli = liczba × skala. Szukamy największej, przy której stos mieści się pod nagłówkiem,
+        // stoi po uspokojeniu i największa kula leży na szczycie (bez tego ostatniego warunku, gdy się nie da).
+        const sum = list.reduce((a, z) => a + +z.liczba, 0);
+        let S = null,
+          fallback = null;
+        for (let k = 1.6; k > 0.25 && !S; k *= 0.97) {
+          const area = (WR - WL) * (FLOOR - CEIL) * k * 0.5;
+          let R = list.map((z) => Math.sqrt((area * +z.liczba) / sum / Math.PI));
+          const cap = (WR - WL) / 2 - 2;
+          if (R[0] > cap) R = R.map((r) => (r * cap) / R[0]);
+          const res = simulate(R);
+          const tops = res.end.map((v, i) => v[1] - R[i]),
+            top = Math.min(...tops);
+          const f1 = res.frames[Math.max(0, res.frames.length - 1 - 6)]; // 0,1 s przed końcem
+          const still = res.end.every((v, i) => Math.hypot(v[0] - f1.p[i][0], v[1] - f1.p[i][1]) < 0.5);
+          if (top >= CEIL && still) {
+            const cand = { R, ...res };
+            if (tops[0] <= top + 0.5) S = cand;
+            else if (!fallback) fallback = cand;
+          }
+        }
+        if (!S) S = fallback;
+        if (!S) {
+          // awaryjnie: bardzo małe kule, zawsze się mieszczą
+          const R = list.map((z) => Math.sqrt((20000 * +z.liczba) / sum / Math.PI) + 20);
+          S = { R, ...simulate(R) };
+        }
+        const R = S.R;
+
+        // KULE w DOM: kula 0 (największa) na wierzchu
+        const pile = $("pile");
+        pile.innerHTML = list
+          .map(
+            (z, i) =>
+              '<div class="ball' +
+              (i === 0 ? " win" : "") +
+              '" id="b' +
+              i +
+              '" style="width:' +
+              2 * R[i] +
+              "px;height:" +
+              2 * R[i] +
+              "px;transform:translate(" +
+              (S.end[i][0] - R[i]).toFixed(1) +
+              "px," +
+              (S.end[i][1] - R[i]).toFixed(1) +
+              'px)"><div class="bi"><div class="bt h"></div><div class="bn h">' +
+              num(+z.liczba) +
+              "</div></div>" +
+              (i === 0 ? '<div class="wave" id="wave"></div>' : "") +
+              "</div>",
+          )
+          .join("");
+        const balls = list.map((z, i) => $("b" + i));
+
+        // podziały zwrotu na linie: cały w jednej linii albo dwie linie (bez jednoliterowego słowa na końcu linii)
+        const splitsOf = (s) => {
+          const w = String(s).trim().split(/\s+/),
+            out = [[w.join(" ")]];
+          for (let i = 1; i < w.length; i++)
+            if (w[i - 1].length > 1) out.push([w.slice(0, i).join(" "), w.slice(i).join(" ")]);
+          return out;
+        };
+
+        function layout() {
+          // nagłówek: mieści się w szerokości karty (88 px albo mniej)
+          const head = $("head");
+          head.style.fontSize = "88px";
+          const wmax = () => Math.max(...[...head.children].map((c) => c.offsetWidth));
+          for (let fs = 88; fs > 48 && wmax() > 936; fs -= 2) head.style.fontSize = fs - 2 + "px";
+
+          // tekst w kulach: jak największy, cały w kole; zwrot większej kuli nigdy mniejszy niż mniejszej
+          let prev = Infinity;
+          list.forEach((z, i) => {
+            const r = R[i],
+              bt = balls[i].querySelector(".bt"),
+              bn = balls[i].querySelector(".bn");
+            const pad = Math.max(10, r * 0.12);
+            const best = { fs: 0, lines: [z.tekst] };
+            splitsOf(z.tekst).forEach((lines) => {
+              bt.innerHTML = lines.map((l) => "<span>" + esc(l).replace(/ /g, NB) + "</span>").join("");
+              const fits = (fs) => {
+                const nfs = Math.max(30, Math.round(fs * 0.5)),
+                  gap = Math.round(fs * 0.14);
+                bt.style.fontSize = fs + "px";
+                bn.style.fontSize = nfs + "px";
+                bn.style.marginTop = gap + "px";
+                const H = lines.length * fs + gap + nfs;
+                let y = -H / 2;
+                const rows = [...bt.children].map((c) => ({ w: c.offsetWidth, h: fs }));
+                rows.push({ w: bn.offsetWidth, h: nfs });
+                return rows.every((row) => {
+                  const far = Math.max(Math.abs(y), Math.abs(y + row.h));
+                  y += row.h + (row === rows[rows.length - 2] ? gap : 0);
+                  const half = far < r ? Math.sqrt(r * r - far * far) : 0;
+                  return row.w <= 2 * (half - pad);
+                });
+              };
+              let fs = Math.min(Math.round(r * 0.56), prev);
+              while (fs > 24 && !fits(fs)) fs -= 2;
+              if (fs > best.fs || (fs === best.fs && lines.length < best.lines.length))
+                Object.assign(best, { fs, lines });
+            });
+            bt.innerHTML = best.lines.map((l) => "<span>" + esc(l).replace(/ /g, NB) + "</span>").join("");
+            const nfs = Math.max(30, Math.round(best.fs * 0.5));
+            bt.style.fontSize = best.fs + "px";
+            bn.style.fontSize = nfs + "px";
+            bn.style.marginTop = Math.round(best.fs * 0.14) + "px";
+            prev = best.fs;
+          });
+        }
+        layout();
+        if (document.fonts) document.fonts.ready.then(layout);
+        window.__layout = layout;
+        window.__pile = { R, end: S.end, hit: S.hit, T0 }; // do sprawdzania
+
+        // ANIMACJA
+        const iBig = 0,
+          tBig = S.hit[iBig] ? S.hit[iBig].t : T0[iBig] + 0.5;
+        card.style.setProperty("--tfoot", Math.max(5.9, tBig + 1.1) + "s");
+        let running = [];
+
+        const shot = (x, y, z, r = 0) =>
+          `translate(540px,960px) rotate(${r}deg) scale(${z}) translate(${-x}px,${-y}px)`;
+        const FULL = shot(540, 960, 1, 0);
+        const EO = "cubic-bezier(.2,.8,.2,1)",
+          IO = "cubic-bezier(.6,0,.4,1)",
+          BACK = "cubic-bezier(.3,1.4,.5,1)",
+          LIN = "linear";
+        const cy = (y, z) => Math.max(960 / z, Math.min(1920 - 960 / z, y));
+        const cx = (x, z) => Math.max(540 / z, Math.min(1080 - 540 / z, x));
+        function camPath() {
+          const bx = S.end[iBig][0],
+            by = S.end[iBig][1],
+            tB = tBig;
+          const firstHit = Math.min(...S.hit.map((h, i) => (h ? h.t : 9)));
+          // przy zoomie 1,1 kadr obejmuje całą szerokość między liniami siatki, więc żadna kula nie jest ucięta
+          return [
+            [0, shot(540, cy(300, 1.32), 1.32, -2.2), EO],
+            [0.55, shot(540, cy(330, 1.3), 1.3, -1), IO],
+            [Math.max(0.95, firstHit - 0.1), shot(540, cy(1400, 1.1), 1.1, 0.6), LIN],
+            [tB - 0.5, shot(540, cy(1300, 1.07), 1.07, -0.3), IO],
+            [tB - 0.02, shot(540, cy(by + 200, 1.03), 1.03, 0), LIN],
+            [tB + 0.08, shot(cx(bx, 1.22), cy(by + 80, 1.22), 1.22, -1.6), IO],
+            [tB + 0.35, shot(cx(bx, 1.2), cy(by + 80, 1.2), 1.2, -1.2), BACK],
+            [tB + 1.15, FULL, LIN],
+          ];
+        }
+
+        card.addEventListener("play", () => {
+          running.forEach((a) => a.cancel());
+          running = [];
+          const dur = T_END * 1000;
+          // tory kul z symulacji
+          balls.forEach((b, i) => {
+            const kf = S.frames.map((f) => ({
+              transform:
+                "translate(" + (f.p[i][0] - R[i]).toFixed(1) + "px," + (f.p[i][1] - R[i]).toFixed(1) + "px)",
+              offset: Math.min(1, f.t / T_END),
+            }));
+            kf[kf.length - 1].offset = 1;
+            running.push(b.animate(kf, { duration: dur, fill: "both" }));
+            // spłaszczenie przy pierwszym uderzeniu (mocniej przy szybszym)
+            const h = S.hit[i];
+            if (h) {
+              const a = Math.min(0.24, h.s / 18000) * (i === iBig ? 1.25 : 1);
+              running.push(
+                b.firstChild.animate(
+                  [
+                    { transform: "none" },
+                    { transform: `scale(${1 + a}, ${1 - a})`, offset: 0.22 },
+                    { transform: `scale(${1 - a * 0.4}, ${1 + a * 0.4})`, offset: 0.55 },
+                    { transform: `scale(${1 + a * 0.12}, ${1 - a * 0.12})`, offset: 0.8 },
+                    { transform: "none" },
+                  ],
+                  { duration: 360, delay: h.t * 1000, easing: "ease-out" },
+                ),
+              );
+            }
+          });
+          // największa kula ląduje: fala, cały stos ugina się od niej na boki, karta się trzęsie
+          if (n > 1) {
+            const bx = S.end[iBig][0],
+              by = S.end[iBig][1];
+            balls.forEach((b, i) => {
+              if (i === iBig) return;
+              const d = Math.hypot(S.end[i][0] - bx, S.end[i][1] - by),
+                lag = 0.04 + d / 6000,
+                a = 0.09;
+              running.push(
+                b.firstChild.animate(
+                  [
+                    { transform: "none" },
+                    { transform: `scale(${1 + a}, ${1 - a})`, offset: 0.3 },
+                    { transform: `scale(${1 - a * 0.4}, ${1 + a * 0.4})`, offset: 0.65 },
+                    { transform: "none" },
+                  ],
+                  { duration: 320, delay: (tBig + lag) * 1000, easing: "ease-out" },
+                ),
+              );
+            });
+          }
+          running.push(
+            $("wave").animate(
+              [
+                { opacity: 1, transform: "scale(1)" },
+                { opacity: 0, transform: "scale(1.7)" },
+              ],
+              { duration: 650, delay: tBig * 1000, easing: "cubic-bezier(.2,.8,.2,1)" },
+            ),
+            card.animate(
+              [
+                { translate: "0 0", rotate: "0deg" },
+                { translate: "-14px 9px", rotate: "-0.8deg", offset: 0.15 },
+                { translate: "11px -7px", rotate: "0.6deg", offset: 0.35 },
+                { translate: "-7px 4px", rotate: "-0.3deg", offset: 0.55 },
+                { translate: "4px -2px", rotate: "0deg", offset: 0.75 },
+                { translate: "0 0", rotate: "0deg" },
+              ],
+              { duration: 340, delay: (tBig + 0.02) * 1000 },
+            ),
+          );
+          if (K === 1) {
+            const pth = camPath(),
+              total = pth[pth.length - 1][0];
+            running.push(
+              cam.animate(
+                pth.map(([t, tr, e]) => ({ transform: tr, offset: t / total, easing: e })),
+                { duration: total * 1000, fill: "both" },
+              ),
+            );
+          }
+        });
+        if (STATIC) return;
+      })();
+    </script>
+    <script src="base.js"></script>
+  </body>
+</html>

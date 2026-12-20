@@ -1,0 +1,875 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AI Wrapped: powiedzonka, tablica odjazdów</title>
+    <script>
+      (function () {
+        var d = new URLSearchParams(location.search).get("d");
+        document.write(
+          '<script src="' + (d ? "dane-" + d : "dane") + '.js"><\/script>',
+        );
+      })();
+    </script>
+    <link rel="stylesheet" href="fonts.css" />
+    <link rel="stylesheet" href="base.css" />
+    <style>
+      /* KARTA POWIEDZONKA, UKŁAD 10 „TABLICA ODJAZDÓW”. Wzór „limonka z pazurem”, dane z window.DANE.powiedzonka.
+   Adres:
+     ?p=1..6  zestaw kolorów (domyślnie 4, cyjan; 5-6 jaskrawe odwrócone),
+     ?k=0..1  kamera (domyślnie 1; 0 = bez kamery),
+     ?d=nazwa plik danych dane-<nazwa>.js (np. ?d=maly),
+     ?static  gotowy kadr bez animacji.
+   Teksty karty (zatwierdzone 18.12.2026): „Peron: Ty → agent”, kolumny „KIERUNEK” i „KURSÓW”, cztery wiersze zwrot + liczba.
+   Dobór wierszy: najpierw zwroty o ruchu i czasie z listy RUCH (w jej kolejności), każdy z ≥ 10 wystąpieniami,
+   potem najczęstsze pozostałe z ≥ 10; cztery wiersze malejąco po liczbie.
+
+   ANIMACJA WEJŚCIA (ok. 6,5 s ruchu, potem kadr stoi):
+     0,15-1,4 s   tabliczka peronu spada na prętach z sufitu, odbija się i buja;
+     1,05-1,8 s   tablica zjeżdża spod tabliczki na prętach i podskakuje;
+     1,75-4,5 s   klapki przeskakują literami (bęben A-Ż, cyfry 0-9), wiersz po wierszu, aż ułożą się w zwroty;
+     --g4         (liczone z danych, ok. 4,7 s) pierwszy wiersz błyska obwódką, karta raz się trzęsie;
+     g4+0,55 s    podkłady torów pędzą do widza i hamują (odjazd), blask biegnie po szynach;
+     g4+0,8 s     stopka z nazwą użytkownika; ok. g4+1,55 s koniec ruchu, kadr końcowy stoi ponad 3,5 s.
+   KAMERA k=1: zbliżenie na tabliczkę, zjazd za tablicą w dół, tablica cała w kadrze, gdy klapki stukają,
+     najazd na pierwszy wiersz przy błysku, odjazd z odbiciem do pełnego kadru (ok. g4+1,45 s). */
+      .card {
+        --bg: #0a0a0a;
+        --fg: #fff;
+        --acc: #3fe0ff;
+        --neon: #3fe0ff;
+        --ink: #0a0a0a;
+        --muted: rgba(255, 255, 255, 0.56);
+        --line: rgba(255, 255, 255, 0.15);
+        --rod: rgba(255, 255, 255, 0.3);
+        --sl: rgba(255, 255, 255, 0.13);
+        --g1: 0s;
+        --g4: 4.7s;
+        color: var(--fg);
+      }
+      .cam {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1080px;
+        height: 1920px;
+        transform-origin: 0 0;
+        will-change: transform;
+      }
+      .card.go {
+        animation: shake 0.32s linear calc(var(--g4) + 0.08s);
+      }
+      @keyframes shake {
+        0%,
+        100% {
+          translate: 0 0;
+          rotate: 0deg;
+        }
+        15% {
+          translate: -12px 7px;
+          rotate: -0.7deg;
+        }
+        35% {
+          translate: 10px -6px;
+          rotate: 0.6deg;
+        }
+        55% {
+          translate: -7px 4px;
+          rotate: -0.3deg;
+        }
+        75% {
+          translate: 4px -2px;
+        }
+      }
+
+      /* PRĘTY: z sufitu do tabliczki i z tabliczki do tablicy */
+      .rod {
+        position: absolute;
+        width: 12px;
+        border-radius: 6px;
+        background: var(--rod);
+      }
+      .plate {
+        position: absolute;
+        top: 120px;
+        width: 56px;
+        height: 12px;
+        border-radius: 4px;
+        background: var(--rod);
+      }
+
+      /* TABLICZKA PERONU: panel w kolorze karty, spada z sufitu, odbija się i buja */
+      .sign {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1080px;
+        height: 560px;
+        z-index: 3;
+        transform-origin: 540px 126px;
+      }
+      .go .sign {
+        animation: hang 1.45s linear calc(var(--g1) + 0.15s) both;
+      }
+      @keyframes hang {
+        0% {
+          transform: translateY(-640px) rotate(-5deg);
+        }
+        28% {
+          transform: translateY(0) rotate(2.6deg) scaleY(0.95);
+        }
+        40% {
+          transform: translateY(-26px) rotate(-2.4deg) scaleY(1.02);
+        }
+        52% {
+          transform: translateY(0) rotate(1.7deg);
+        }
+        66% {
+          transform: rotate(-1deg);
+        }
+        80% {
+          transform: rotate(0.45deg);
+        }
+        91% {
+          transform: rotate(-0.15deg);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      .panel {
+        top: 186px;
+        height: 336px;
+      }
+      .pl {
+        position: absolute;
+        left: 54px;
+        top: 46px;
+        font-size: 54px;
+        line-height: 1;
+      }
+      .badge {
+        right: 34px;
+        top: 34px;
+      }
+      .go .badge {
+        animation: coin 1s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--g1) + 0.6s)
+          both;
+      }
+      @keyframes coin {
+        from {
+          transform: rotateY(900deg) scale(0.2);
+        }
+      }
+      .dir {
+        position: absolute;
+        left: 50px;
+        bottom: 34px;
+        font-size: 170px;
+        line-height: 1;
+        white-space: nowrap;
+        letter-spacing: -0.03em;
+        display: flex;
+        align-items: center;
+        gap: 0.17em;
+      }
+      .dir svg {
+        display: block;
+        width: 0.74em;
+        height: 0.74em;
+        margin-top: 0.06em;
+        stroke: currentColor;
+        stroke-width: 3.2;
+        fill: none;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+
+      /* TABLICA: zjeżdża spod tabliczki na prętach */
+      /* pas przycinający: tablica wyłania się spod tabliczki, nie nad nią */
+      .bclip {
+        position: absolute;
+        left: 0;
+        top: 522px;
+        width: 1080px;
+        height: 1284px;
+        overflow: hidden;
+        z-index: 2;
+      }
+      .bunit {
+        position: absolute;
+        left: 0;
+        top: -522px;
+        width: 1080px;
+        height: 1806px;
+      }
+      .go .bunit {
+        animation: lower 0.8s linear calc(var(--g1) + 1.05s) both;
+      }
+      @keyframes lower {
+        0% {
+          transform: translateY(var(--bdrop, -700px));
+        }
+        62% {
+          transform: translateY(26px) scaleY(1.01);
+        }
+        80% {
+          transform: translateY(-9px);
+        }
+        92% {
+          transform: translateY(3px);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      .board {
+        position: absolute;
+        left: 24px;
+        right: 24px;
+        top: 590px;
+        padding: 26px 14px 30px;
+        border-radius: 26px;
+        background: #000;
+        border: 3px solid #262626;
+        box-shadow: inset 0 0 0 8px #0d0d0d;
+      }
+      .hd {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        padding: 4px 6px 18px;
+        margin-bottom: 30px;
+        border-bottom: 2px solid #222;
+        font-size: 32px;
+        font-weight: 800;
+        letter-spacing: 0.16em;
+        line-height: 1;
+        color: var(--neon);
+      }
+      .hd span:last-child {
+        margin-right: -0.16em;
+      }
+      .row {
+        position: relative;
+        display: flex;
+        justify-content: space-between;
+      }
+      .row + .row {
+        margin-top: var(--rg, 20px);
+      }
+      .dst,
+      .cnt {
+        display: flex;
+        gap: var(--gap, 4px);
+      }
+      .go .row.first::after {
+        content: "";
+        position: absolute;
+        inset: -8px -10px;
+        border-radius: 14px;
+        border: 4px solid var(--neon);
+        pointer-events: none;
+        animation: ring 0.9s ease-out calc(var(--g4) + 0.02s) both;
+      }
+      @keyframes ring {
+        0% {
+          opacity: 0;
+          transform: scale(1);
+        }
+        12% {
+          opacity: 1;
+        }
+        30% {
+          opacity: 0.25;
+        }
+        44% {
+          opacity: 1;
+        }
+        100% {
+          opacity: 0;
+          transform: scale(1.04, 1.5);
+        }
+      }
+
+      /* KLAPKA: dwie połówki stałe i dwie ruchome (górna opada, dolna dopada na miejsce) */
+      .f {
+        position: relative;
+        flex: none;
+        width: var(--tw);
+        height: var(--th);
+        perspective: calc(var(--th) * 5);
+        color: #f2f2f2;
+      }
+      .cnt .f {
+        color: var(--neon);
+      }
+      .f > i {
+        position: absolute;
+        left: 0;
+        right: 0;
+        height: 50%;
+        overflow: hidden;
+        backface-visibility: hidden;
+        font-style: normal;
+      }
+      .f > .u,
+      .f > .fu {
+        top: 0;
+        border-radius: 7px 7px 0 0;
+        background: #222;
+      }
+      .f > .l,
+      .f > .fl {
+        bottom: 0;
+        border-radius: 0 0 7px 7px;
+        background: #1b1b1b;
+      }
+      .f > .fu {
+        transform-origin: 50% 100%;
+        z-index: 2;
+        visibility: hidden;
+      }
+      .f > .fl {
+        transform-origin: 50% 0;
+        z-index: 2;
+        visibility: hidden;
+      }
+      .f > i > b {
+        position: absolute;
+        left: 0;
+        right: 0;
+        height: var(--th);
+        line-height: var(--th);
+        text-align: center;
+        font-family: "Bricolage Grotesque", "Arial Black", Arial, sans-serif;
+        font-weight: 700;
+        font-size: var(--tf);
+        letter-spacing: 0;
+        white-space: pre;
+        translate: 0 var(--ty, 0px);
+      }
+      .f > .u > b,
+      .f > .fu > b {
+        top: 0;
+      }
+      .f > .l > b,
+      .f > .fl > b {
+        bottom: 0;
+      }
+      .f::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 50%;
+        height: 3px;
+        margin-top: -1.5px;
+        background: #000;
+        z-index: 3;
+      }
+
+      /* TORY: szyny i podkłady w perspektywie, przy odjeździe podkłady pędzą do widza */
+      .tracks {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1080px;
+        height: 1806px;
+        overflow: hidden;
+        z-index: 1;
+      }
+      .tracks svg {
+        position: absolute;
+        left: 0;
+        top: 0;
+      }
+      .go .tracks {
+        animation: tin 1s cubic-bezier(0.2, 0.8, 0.2, 1) 0.4s both;
+      }
+      @keyframes tin {
+        from {
+          opacity: 0;
+          transform: translateY(60px);
+        }
+      }
+
+      .foot span:last-child {
+        color: var(--fg);
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <div
+        class="card"
+        id="card"
+        title="Kliknij albo naciśnij R, żeby odtworzyć animację od początku"
+      >
+        <div class="cam" id="cam">
+          <i class="ln v" style="left: 48px"></i
+          ><i class="ln v" style="left: 1031px"></i>
+          <i class="ln h" style="top: 126px"></i
+          ><i class="ln h" id="hz" style="top: 1150px"></i
+          ><i class="ln h" style="top: 1806px"></i>
+
+          <div class="tracks" id="tracks"></div>
+
+          <div class="top in" style="--d: calc(var(--g1) + 0.05s)">
+            <b class="h"><i data-mark></i>AI Wrapped</b
+            ><span id="year"></span>
+          </div>
+
+          <div class="bclip">
+            <div class="bunit" id="bunit">
+              <i class="rod" style="left: 226px; top: 500px; height: 110px"></i
+              ><i class="rod" style="left: 842px; top: 500px; height: 110px"></i>
+              <div class="board" id="board">
+                <div class="hd"><span>KIERUNEK</span><span>KURSÓW</span></div>
+                <div id="rows"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="sign" id="sign">
+            <i class="plate" style="left: 204px"></i
+            ><i class="plate" style="left: 820px"></i>
+            <i class="rod" style="left: 226px; top: 120px; height: 80px"></i
+            ><i class="rod" style="left: 842px; top: 120px; height: 80px"></i>
+            <div class="panel" id="panel">
+              <div class="pl h">Peron:</div>
+              <div class="badge"><i data-mark></i></div>
+              <div class="dir h" id="dir">
+                <span>Ty</span
+                ><svg viewBox="0 0 24 24" aria-label="→">
+                  <path d="M3 12h17M13.5 5.5 20 12l-6.5 6.5" /></svg
+                ><span>agent</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="foot in" style="--d: calc(var(--g4) + 0.8s)">
+            <span id="user"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      (() => {
+        const $ = (id) => document.getElementById(id);
+        const q = new URLSearchParams(location.search),
+          card = $("card"),
+          cam = $("cam");
+        const D = window.DANE || {},
+          P = D.powiedzonka || {};
+        const STATIC = q.has("static");
+
+        // Zestawy kolorów: 1-4 ciemne (czarne tło i neon), 5-6 jaskrawe (neonowe tło i czarny panel). Domyślnie 4.
+        const NEON = {
+          1: "#D6FF2E",
+          2: "#FF4FA3",
+          3: "#FF6A2B",
+          4: "#3FE0FF",
+          5: "#FFD60A",
+          6: "#FF5FA8",
+        };
+        const p = NEON[+q.get("p")] ? +q.get("p") : 4,
+          neon = NEON[p];
+        const vars =
+          p >= 5
+            ? {
+                bg: neon,
+                fg: "#0A0A0A",
+                acc: "#0A0A0A",
+                ink: neon,
+                muted: "rgba(0,0,0,.75)",
+                line: "rgba(0,0,0,.22)",
+                rod: "rgba(0,0,0,.55)",
+                sl: "rgba(0,0,0,.18)",
+              }
+            : { acc: neon };
+        vars.neon = neon;
+        for (const k in vars) card.style.setProperty("--" + k, vars[k]);
+
+        $("year").textContent = "#" + (D.rok || "");
+        $("user").textContent = D.uzytkownik || "";
+
+        // DOBÓR WIERSZY: zwroty o ruchu i czasie (kolejność listy), potem najczęstsze; próg 10 wystąpień
+        const MIN = 10,
+          ROWS = 4;
+        const RUCH = [
+          "dalej",
+          "od razu",
+          "krok po kroku",
+          "o co chodzi",
+          "po kolei",
+          "szybko",
+          "teraz",
+          "jeszcze raz",
+          "i tak dalej",
+        ];
+        const zw = (Array.isArray(P.zwroty) ? P.zwroty : [])
+          .filter((z) => z && String(z.tekst || "").trim())
+          .map((z) => ({ t: String(z.tekst).trim(), n: Math.max(0, Math.round(+z.liczba || 0)) }))
+          .sort((a, b) => b.n - a.n);
+        const rows = [];
+        for (const r of RUCH) {
+          const z = zw.find((x) => x.t.toLowerCase() === r && x.n >= MIN);
+          if (z && rows.length < ROWS && !rows.includes(z)) rows.push(z);
+        }
+        for (const z of zw)
+          if (rows.length < ROWS && z.n >= MIN && !rows.includes(z)) rows.push(z);
+        for (const z of zw) if (rows.length < ROWS && !rows.includes(z)) rows.push(z);
+        rows.sort((a, b) => b.n - a.n);
+
+        // TEKST NA KLAPKACH: zwrot wielkimi literami, liczba cyframi (od 10 000 z odstępem jak w tysiącach)
+        const up = (s) => s.toLocaleUpperCase("pl");
+        const numStr = (n) => (n >= 10000 ? String(n).replace(/\B(?=(\d{3})+$)/g, " ") : String(n));
+        const R = rows.map((z) => ({ d: [...up(z.t)], c: [...numStr(z.n)] }));
+        const ND = Math.max(1, ...R.map((r) => r.d.length)),
+          NC = Math.max(1, ...R.map((r) => r.c.length));
+
+        // Bęben klapek: litery (z polskimi) i cyfry; spacja = pusta klapka
+        const DRL = " AĄBCĆDEĘFGHIJKLŁMNŃOÓPQRSŚTUVWXYZŹŻ",
+          DRN = " 0123456789";
+        const seqFor = (ch, drum, minFlips, extra) => {
+          if (ch === " ") return [" "];
+          let i = drum.indexOf(ch);
+          if (i < 0) {
+            const s = [...drum.slice(0, minFlips)];
+            s.push(ch);
+            return s;
+          }
+          let n = i + extra;
+          while (n < minFlips) n += drum.length;
+          const s = [];
+          for (let k = 0; k <= n; k++) s.push(drum[k % drum.length]);
+          return s;
+        };
+
+        // Oś czasu klapek (sekundy od startu animacji)
+        const F0 = 1.75,
+          ROWSTEP = 0.26,
+          COLSTEP = 0.028,
+          STEP = 0.042;
+        const tiles = [];
+        const mk = (ch) => {
+          const el = document.createElement("span");
+          el.className = "f";
+          el.innerHTML = '<i class="u"><b></b></i><i class="l"><b></b></i><i class="fu"><b></b></i><i class="fl"><b></b></i>';
+          return el;
+        };
+        const rowsEl = $("rows");
+        R.forEach((r, ri) => {
+          const row = document.createElement("div");
+          row.className = "row" + (ri === 0 ? " first" : "");
+          const dst = document.createElement("div"),
+            cnt = document.createElement("div");
+          dst.className = "dst";
+          cnt.className = "cnt";
+          const rs = F0 + ri * ROWSTEP;
+          for (let c = 0; c < ND; c++) {
+            const ch = r.d[c] || " ";
+            const el = mk();
+            dst.appendChild(el);
+            tiles.push({ el, seq: seqFor(ch, DRL, 12, 0), s: rs + c * COLSTEP });
+          }
+          for (let c = 0; c < NC; c++) {
+            const ch = r.c[c - (NC - r.c.length)] || " ";
+            const el = mk();
+            cnt.appendChild(el);
+            tiles.push({ el, seq: seqFor(ch, DRN, 14, 11), s: rs + 0.45 + c * 0.05 });
+          }
+          row.append(dst, cnt);
+          rowsEl.appendChild(row);
+        });
+        tiles.forEach((t) => {
+          const b = t.el.querySelectorAll("b");
+          t.u = b[0];
+          t.l = b[1];
+          t.fub = b[2];
+          t.flb = b[3];
+          t.fu = t.el.children[2];
+          t.fl = t.el.children[3];
+          t.end = t.s + (t.seq.length - 1) * STEP;
+          t.state = "";
+        });
+        const DONE = Math.max(F0 + 1, ...tiles.map((t) => t.end));
+        const G4 = DONE + 0.12;
+        card.style.setProperty("--g4", G4.toFixed(3) + "s");
+
+        // stan klapki w chwili t (sekundy); bez t = gotowy kadr
+        const setStatic = (t, ch) => {
+          if (t.state === "s" + ch) return;
+          t.u.textContent = t.l.textContent = ch;
+          t.fu.style.visibility = t.fl.style.visibility = "hidden";
+          t.state = "s" + ch;
+        };
+        const drawTile = (t, now) => {
+          const n = t.seq.length - 1;
+          if (now == null || now >= t.end || n === 0) return setStatic(t, t.seq[n]);
+          if (now < t.s) return setStatic(t, t.seq[0]);
+          const k = (now - t.s) / STEP,
+            i = Math.min(n - 1, Math.floor(k)),
+            ph = k - i;
+          const a = t.seq[i],
+            b = t.seq[i + 1];
+          if (t.state !== "f" + i) {
+            t.u.textContent = b;
+            t.l.textContent = a;
+            t.fub.textContent = a;
+            t.flb.textContent = b;
+            t.state = "f" + i;
+          }
+          if (ph < 0.5) {
+            t.fu.style.visibility = "visible";
+            t.fl.style.visibility = "hidden";
+            t.fu.style.transform = "rotateX(" + (-ph * 180).toFixed(1) + "deg)";
+          } else {
+            t.fu.style.visibility = "hidden";
+            t.fl.style.visibility = "visible";
+            t.fl.style.transform = "rotateX(" + ((1 - ph) * 180).toFixed(1) + "deg)";
+          }
+        };
+        tiles.forEach((t) => drawTile(t, null));
+
+        // TORY: szyny i podkłady w perspektywie (z = odległość; z = 1 na dolnej linii karty)
+        const NS = "http://www.w3.org/2000/svg";
+        let Y0 = 1150; // horyzont: ustawia layout() pod dolną krawędzią tablicy
+        const YB = 1806,
+          GA = 250,
+          RW = 9,
+          HW = 380,
+          ZMIN = 0.86,
+          DZ = 0.5,
+          NSL = 26,
+          RUSH = 8 * DZ;
+        const yz = (z) => Y0 + (YB - Y0) / z;
+        const xz = (dx, z) => 540 + dx / z;
+        const tr = $("tracks");
+        tr.innerHTML =
+          '<svg width="1080" height="1806" viewBox="0 0 1080 1806"><defs>' +
+          '<linearGradient id="rg" gradientUnits="userSpaceOnUse" x1="0" y1="' + Y0 + '" x2="0" y2="' + YB + '">' +
+          '<stop offset="0" stop-color="var(--acc)" stop-opacity="0"/>' +
+          '<stop offset=".35" stop-color="var(--acc)" stop-opacity=".55"/>' +
+          '<stop offset="1" stop-color="var(--acc)" stop-opacity="1"/></linearGradient></defs>' +
+          '<g id="sl"></g><g id="rl"></g><g id="gl"></g></svg>';
+        const slG = tr.querySelector("#sl"),
+          rlG = tr.querySelector("#rl"),
+          glG = tr.querySelector("#gl");
+        const poly = (pts, fill, op) => {
+          const e = document.createElementNS(NS, "polygon");
+          e.setAttribute("points", pts.map((p) => p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" "));
+          e.setAttribute("fill", fill);
+          if (op != null) e.setAttribute("opacity", op);
+          return e;
+        };
+        const railPts = (side, za, zb) => {
+          const c = side * GA;
+          return [
+            [xz(c - RW, za), yz(za)],
+            [xz(c + RW, za), yz(za)],
+            [xz(c + RW, zb), yz(zb)],
+            [xz(c - RW, zb), yz(zb)],
+          ];
+        };
+        const rails = [-1, 1].map((s) => {
+          const e = poly(railPts(s, 0.8, 60), "url(#rg)");
+          rlG.appendChild(e);
+          return e;
+        });
+        const ptsStr = (pts) => pts.map((p) => p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" ");
+        const setHorizon = (y) => {
+          Y0 = y;
+          $("hz").style.top = y + "px";
+          tr.querySelector("#rg").setAttribute("y1", y);
+          rails.forEach((e, i) => e.setAttribute("points", ptsStr(railPts(i ? 1 : -1, 0.8, 60))));
+          drawTracks(0);
+        };
+        const glints = [-1, 1].map((s) => {
+          const e = poly(railPts(s, 2, 3), "#fff", 0);
+          glG.appendChild(e);
+          return e;
+        });
+        const sleepers = [];
+        for (let k = 0; k < NSL; k++) {
+          const e = document.createElementNS(NS, "polygon");
+          e.setAttribute("fill", "var(--sl)");
+          slG.appendChild(e);
+          sleepers.push(e);
+        }
+        const ZR = NSL * DZ;
+        const drawTracks = (off) => {
+          sleepers.forEach((e, k) => {
+            let z = ZMIN + ((((k * DZ - off) % ZR) + ZR) % ZR);
+            const z2 = z + 0.09;
+            e.setAttribute(
+              "points",
+              [
+                [xz(-HW, z), yz(z)],
+                [xz(HW, z), yz(z)],
+                [xz(HW, z2), yz(z2)],
+                [xz(-HW, z2), yz(z2)],
+              ]
+                .map((p) => p[0].toFixed(1) + "," + p[1].toFixed(1))
+                .join(" "),
+            );
+            e.setAttribute("opacity", Math.max(0, Math.min(1, 1.25 - z / (ZMIN + ZR))).toFixed(3));
+          });
+        };
+        const drawGlint = (u) => {
+          // u: 0 = blask daleko przy horyzoncie, 1 = przy widzu; poza (0,1) zgaszony
+          glints.forEach((e, i) => {
+            if (u <= 0 || u >= 1) return e.setAttribute("opacity", 0);
+            const zf = 24 * Math.pow(0.9 / 24, u),
+              zn = zf / 1.35;
+            const s = i ? 1 : -1;
+            e.setAttribute(
+              "points",
+              railPts(s, zn, zf)
+                .map((p) => p[0].toFixed(1) + "," + p[1].toFixed(1))
+                .join(" "),
+            );
+            e.setAttribute("opacity", (0.9 * Math.sin(Math.PI * u)).toFixed(3));
+          });
+        };
+        drawTracks(0);
+        drawGlint(0);
+
+        // UKŁAD: klapki i napis tabliczki dopasowane do miejsca
+        const used = [...new Set(R.flatMap((r) => [...r.d, ...r.c]).concat([..."KIERUNEKURSÓW"]))].join("");
+        function layout() {
+          // napis „Ty → agent”: jak największy, mieści się w panelu
+          const dir = $("dir"),
+            panel = $("panel");
+          let fs = 170;
+          dir.style.fontSize = fs + "px";
+          while (fs > 90 && dir.offsetWidth > panel.clientWidth - 104) dir.style.fontSize = (fs -= 4) + "px";
+          // klapki: szerokość z najdłuższego zwrotu i liczby, wysokość 1,75 szerokości
+          const board = $("board"),
+            inner = board.clientWidth - 28,
+            gap = 3,
+            colGap = 16;
+          const tw = Math.min(96, Math.floor((inner - colGap - (ND - 1 + NC - 1) * gap) / (ND + NC)));
+          const th = Math.round(tw * 1.75);
+          // czcionka: najszerszy znak mieści się w klapce
+          const probe = document.createElement("span");
+          probe.className = "h";
+          probe.style.cssText = "position:absolute;visibility:hidden;white-space:pre;font-size:100px;left:0;top:0";
+          cam.appendChild(probe);
+          let wmax = 0;
+          for (const ch of new Set(R.flatMap((r) => [...r.d, ...r.c]))) {
+            if (ch === " ") continue;
+            probe.textContent = ch;
+            wmax = Math.max(wmax, probe.offsetWidth);
+          }
+          probe.remove();
+          const tf = Math.floor(Math.min(th * 0.84, ((tw - 4) * 100) / Math.max(40, wmax)));
+          board.style.setProperty("--tw", tw + "px");
+          board.style.setProperty("--th", th + "px");
+          board.style.setProperty("--tf", tf + "px");
+          board.style.setProperty("--gap", gap + "px");
+          board.style.setProperty("--ty", -Math.round(tf * 0.015) + "px");
+          board.style.setProperty("--rg", Math.round(th * 0.4) + "px");
+          // horyzont torów 50 px pod tablicą
+          const bunit = $("bunit"),
+            bBottom = bunit.parentNode.offsetTop + bunit.offsetTop + board.offsetTop + board.offsetHeight;
+          setHorizon(bBottom + 50);
+          // zjazd tablicy zaczyna się, gdy cała jest schowana nad pasem przycinającym
+          bunit.style.setProperty("--bdrop", -(bBottom - 522 + 30) + "px");
+        }
+        layout();
+        if (document.fonts) {
+          const fl = document.fonts.load('700 100px "Bricolage Grotesque"', used + "Ty agent Peron:");
+          Promise.all([fl, document.fonts.ready]).then(layout, layout);
+        }
+        window.__layout = layout;
+
+        // ODTWARZANIE: klapki i tory liczone z czasu od startu animacji
+        let run = 0;
+        const RUSH0 = G4 + 0.55,
+          RUSHD = 1.0;
+        card.addEventListener("play", () => {
+          const id = ++run,
+            t0 = performance.now();
+          tiles.forEach((t) => drawTile(t, 0));
+          drawTracks(0);
+          drawGlint(0);
+          (function frame() {
+            if (id !== run) return;
+            const now = (performance.now() - t0) / 1000;
+            tiles.forEach((t) => drawTile(t, now));
+            const u = Math.max(0, Math.min(1, (now - RUSH0) / RUSHD));
+            drawTracks(RUSH * (1 - Math.pow(1 - u, 3)));
+            drawGlint((now - RUSH0) / (RUSHD * 0.8));
+            if (now < RUSH0 + RUSHD + 0.05) requestAnimationFrame(frame);
+            else {
+              tiles.forEach((t) => drawTile(t, null));
+              drawTracks(0);
+              drawGlint(0);
+            }
+          })();
+        });
+
+        /* KAMERA. shot(x, y, zoom, obrót) ustawia kamerę tak, żeby punkt (x, y) karty był na środku kadru. */
+        const K = q.has("k") ? +q.get("k") || 0 : 1;
+        if (K !== 1 || STATIC) return;
+        const shot = (x, y, z, r = 0) =>
+          `translate(540px,960px) rotate(${r}deg) scale(${z}) translate(${-x}px,${-y}px)`;
+        const FULL = shot(540, 960, 1, 0);
+        const box = (el) => {
+          let x = 0,
+            y = 0,
+            e = el;
+          while (e && e !== cam) {
+            x += e.offsetLeft;
+            y += e.offsetTop;
+            e = e.offsetParent;
+          }
+          return { x, y, w: el.offsetWidth, h: el.offsetHeight };
+        };
+        const EO = "cubic-bezier(.2,.8,.2,1)",
+          IO = "cubic-bezier(.6,0,.4,1)",
+          BACK = "cubic-bezier(.3,1.4,.5,1)",
+          LIN = "linear";
+        let running = [];
+        function path() {
+          const pn = box($("panel")),
+            bd = box($("board")),
+            r1 = box(rowsEl.firstElementChild || $("board"));
+          const cy = (y, z) => Math.max(960 / z, Math.min(1920 - 960 / z, y));
+          const pcy = pn.y + pn.h / 2,
+            bcy = bd.y + bd.h / 2,
+            rcy = r1.y + r1.h / 2;
+          const bz = Math.min(1.12, 1060 / bd.w),
+            rz = Math.min(1.2, 1060 / (r1.w + 20));
+          return [
+            [0, shot(540, cy(pcy + 40, 1.24), 1.24, -2), EO],
+            [1.25, shot(540, cy(pcy + 70, 1.18), 1.18, 0), IO],
+            [1.8, shot(540, cy(bcy, bz), bz, 0), LIN],
+            [G4 - 0.05, shot(540, cy(bcy, bz), bz, 0), EO],
+            [G4 + 0.3, shot(540, cy(rcy, rz), rz, 0), LIN],
+            [G4 + 0.7, shot(540, cy(rcy, rz), rz, 0), BACK],
+            [G4 + 1.45, FULL, LIN],
+          ];
+        }
+        card.addEventListener("play", () => {
+          running.forEach((r) => r.cancel());
+          running = [];
+          const pth = path();
+          const total = pth[pth.length - 1][0];
+          running.push(
+            cam.animate(
+              pth.map(([t, tr, e]) => ({ transform: tr, offset: t / total, easing: e })),
+              { duration: total * 1000, fill: "both" },
+            ),
+          );
+        });
+      })();
+    </script>
+    <script src="base.js"></script>
+  </body>
+</html>

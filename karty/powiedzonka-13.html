@@ -1,0 +1,833 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AI Wrapped: powiedzonka, CAPS LOCK</title>
+    <script>
+      (function () {
+        var d = new URLSearchParams(location.search).get("d");
+        document.write(
+          '<script src="' + (d ? "dane-" + d : "dane") + '.js"><\/script>',
+        );
+      })();
+    </script>
+    <link rel="stylesheet" href="fonts.css" />
+    <link rel="stylesheet" href="base.css" />
+    <style>
+      /* KARTA POWIEDZONKA, UKŁAD 13 „CAPS LOCK”. Wzór „limonka z pazurem”, szkielet z tokeny.html.
+         Dane: DANE.powiedzonka.caps (polecenia w całości wielkimi literami), DANE.powiedzonka.dni,
+         DANE.rok, DANE.uzytkownik. „Co N dni” = dni / caps, zaokrąglone.
+         Na karcie tylko zatwierdzone teksty: liczba nad klawiszem, „POLECEŃ W CAŁOŚCI WIELKIMI LITERAMI”
+         pod nim i „mniej więcej co N dni ktoś tu podnosi głos” na dole. Napis „caps lock” jest częścią rysunku klawisza.
+         Adres:
+           ?p=1..6  zestaw kolorów (domyślnie 1, limonka; 5-6 jaskrawe odwrócone),
+           ?k=0..1  kamera (domyślnie 1),
+           ?d=nazwa plik danych dane-<nazwa>.js (np. ?d=maly),
+           ?static  gotowy kadr bez animacji.
+         Oś czasu: --g1 klawisz, --P wciśnięcie (dioda, poświata, krzyk), --g3 liczba, --g4 podpis, --g5 dopisek i stopka.
+
+         ANIMACJA (k=0, kadr końcowy gotowy ok. 6 s, stoi do 10 s):
+           0,15-1,0 s  ciemny klawisz wyskakuje z dołu i odbija się, dioda zgaszona;
+           0,9-1,9 s   palec wjeżdża z prawego dołu i celuje w klawisz;
+           1,9 s       palec wciska klawisz: klawisz wpada i odskakuje, dioda zapala się błyskiem,
+                       klawisz zaczyna świecić, od klawisza idą trzy fale, karta drży jak przy krzyku (0,9 s);
+           2,05-3,1 s  liczba wpada z hukiem, licznik przestrzeliwuje do 130% i wraca, liczba jeszcze chwilę się trzęsie;
+           2,5 s       palec odjeżdża, klawisz zostaje zapalony;
+           3,2-3,8 s   podpis wbija się trzema uderzeniami, karta drga raz;
+           4,2-5,4 s   dopisek wystukuje się litera po literze; 5,6 s stopka.
+         KAMERA k=1 (domyślna): od pierwszej klatki zbliżenie na klawisz z lekkim obrotem, palec wjeżdża w kadr,
+           przy wciśnięciu (2,1 s) kamera szarpie razem z kartą, potem odjazd na liczbę nad klawiszem (wpada 2,25 s),
+           zjazd na klawisz z podpisem (podpis 3,5 s), odjazd z odbiciem do pełnego kadru (ok. 5,2 s),
+           dopisek 5,0-6,3 s, stopka 6,4 s, kadr końcowy stoi do 10 s. */
+      .card {
+        --bg: #0a0a0a;
+        --fg: #fff;
+        --acc: #d6ff2e;
+        --ink: #0a0a0a;
+        --muted: rgba(255, 255, 255, 0.56);
+        --line: rgba(255, 255, 255, 0.15);
+        --kskirt: #121212;
+        --kface: #1d1d1d;
+        --koff: #3a3a3a;
+        --kleg: #7a7a7a;
+        --glow: color-mix(in srgb, var(--acc) 55%, transparent);
+        --g1: 0.15s;
+        --P: 1.9s;
+        --g3: 2.05s;
+        --g4: 3.2s;
+        --g5: 4.2s;
+        --sh2: 3.8s;
+        color: var(--fg);
+      }
+      .cam {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1080px;
+        height: 1920px;
+        transform-origin: 0 0;
+        will-change: transform;
+      }
+
+      /* Krzyk: karta drży po wciśnięciu, potem drga raz, gdy podpis dobija */
+      .card.go {
+        animation:
+          scream 0.9s linear calc(var(--P) + 0.04s),
+          shake 0.3s linear var(--sh2);
+      }
+      @keyframes scream {
+        0%,
+        100% {
+          translate: 0 0;
+          rotate: 0deg;
+        }
+        6% {
+          translate: -16px 9px;
+          rotate: -0.9deg;
+        }
+        13% {
+          translate: 15px -8px;
+          rotate: 0.8deg;
+        }
+        20% {
+          translate: -13px -6px;
+          rotate: -0.7deg;
+        }
+        28% {
+          translate: 12px 7px;
+          rotate: 0.6deg;
+        }
+        36% {
+          translate: -10px 5px;
+          rotate: -0.5deg;
+        }
+        45% {
+          translate: 8px -5px;
+          rotate: 0.4deg;
+        }
+        55% {
+          translate: -6px 3px;
+          rotate: -0.25deg;
+        }
+        66% {
+          translate: 4px -3px;
+          rotate: 0.15deg;
+        }
+        78% {
+          translate: -2px 2px;
+          rotate: 0deg;
+        }
+        89% {
+          translate: 1px -1px;
+        }
+      }
+      @keyframes shake {
+        0%,
+        100% {
+          translate: 0 0;
+          rotate: 0deg;
+        }
+        20% {
+          translate: -9px 5px;
+          rotate: -0.4deg;
+        }
+        45% {
+          translate: 7px -4px;
+          rotate: 0.3deg;
+        }
+        70% {
+          translate: -3px 2px;
+        }
+      }
+
+      /* LICZBA nad klawiszem: wpada z hukiem, potem jeszcze się trzęsie */
+      .numw {
+        position: absolute;
+        left: 72px;
+        right: 72px;
+        top: 176px;
+        text-align: center;
+        transform-origin: 50% 60%;
+      }
+      .numw b {
+        font-size: 440px;
+        line-height: 0.86;
+        letter-spacing: -0.03em;
+        white-space: nowrap;
+        color: var(--acc);
+      }
+      .go .numw {
+        animation:
+          bam 0.55s linear var(--g3) both,
+          jit 0.7s linear calc(var(--g3) + 0.55s);
+      }
+      @keyframes bam {
+        0% {
+          opacity: 0;
+          transform: scale(2.6) rotate(-9deg);
+        }
+        55% {
+          opacity: 1;
+          transform: scale(0.9) rotate(3deg);
+        }
+        78% {
+          transform: scale(1.06) rotate(-1deg);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      @keyframes jit {
+        0%,
+        100% {
+          translate: 0 0;
+        }
+        10% {
+          translate: -7px 3px;
+        }
+        22% {
+          translate: 6px -4px;
+        }
+        34% {
+          translate: -5px -2px;
+        }
+        46% {
+          translate: 4px 3px;
+        }
+        60% {
+          translate: -3px 1px;
+        }
+        76% {
+          translate: 2px -1px;
+        }
+      }
+
+      /* KLAWISZ CAPS LOCK: ciemny, po wciśnięciu świeci w kolorze karty, dioda zapalona */
+      .keyw {
+        position: absolute;
+        left: 110px;
+        width: 860px;
+        top: 640px;
+        height: 520px;
+      }
+      .go .keyw {
+        animation: rise 0.85s linear var(--g1) both;
+      }
+      @keyframes rise {
+        0% {
+          opacity: 0;
+          transform: translateY(260px) scale(0.72) rotate(4deg);
+        }
+        45% {
+          opacity: 1;
+          transform: translateY(-34px) scale(1.04, 0.96) rotate(-1.2deg);
+        }
+        68% {
+          transform: translateY(12px) scale(0.98, 1.03);
+        }
+        86% {
+          transform: translateY(-4px);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      .halo {
+        position: absolute;
+        inset: -190px -140px;
+        border-radius: 50%;
+        background: radial-gradient(closest-side, var(--glow), transparent);
+        pointer-events: none;
+      }
+      .go .halo {
+        animation: halo 1.1s ease-out var(--P) both;
+      }
+      @keyframes halo {
+        0% {
+          opacity: 0;
+          transform: scale(0.8);
+        }
+        8% {
+          opacity: 1;
+          transform: scale(1.18);
+        }
+        100% {
+          opacity: 1;
+          transform: none;
+        }
+      }
+      .ring {
+        position: absolute;
+        inset: 0;
+        border-radius: 64px;
+        border: 5px solid var(--acc);
+        opacity: 0;
+        pointer-events: none;
+      }
+      .go .ring {
+        animation: ring 0.85s ease-out calc(var(--P) + var(--r)) forwards;
+      }
+      @keyframes ring {
+        0% {
+          opacity: 0.95;
+          transform: scale(1);
+        }
+        100% {
+          opacity: 0;
+          transform: scale(1.32, 1.6);
+        }
+      }
+      .key {
+        position: absolute;
+        inset: 0;
+        border-radius: 64px;
+        background: var(--kskirt);
+        border: 4px solid var(--acc);
+        box-shadow:
+          0 0 60px var(--glow),
+          0 0 160px color-mix(in srgb, var(--acc) 24%, transparent),
+          inset 0 0 40px var(--glow);
+      }
+      .go .key {
+        animation: rim 0.6s ease-out var(--P) both;
+      }
+      @keyframes rim {
+        0% {
+          border-color: var(--koff);
+          box-shadow: none;
+        }
+        10% {
+          border-color: #fff;
+          box-shadow:
+            0 0 90px var(--acc),
+            inset 0 0 50px var(--glow);
+        }
+      }
+      .face {
+        position: absolute;
+        left: 24px;
+        right: 24px;
+        top: 14px;
+        height: 430px;
+        border-radius: 48px;
+        background: var(--kface);
+      }
+      .go .face {
+        animation: press 0.5s linear calc(var(--P) - 0.04s) both;
+      }
+      @keyframes press {
+        0% {
+          transform: none;
+        }
+        14% {
+          transform: translateY(44px) scale(0.985);
+        }
+        42% {
+          transform: translateY(40px) scale(0.985);
+        }
+        68% {
+          transform: translateY(-8px);
+        }
+        84% {
+          transform: translateY(3px);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      .led {
+        position: absolute;
+        left: 58px;
+        top: 54px;
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        background: var(--acc);
+        box-shadow:
+          0 0 0 7px color-mix(in srgb, var(--acc) 22%, transparent),
+          0 0 30px var(--acc),
+          0 0 80px var(--acc);
+      }
+      .go .led {
+        animation: led 0.7s ease-out var(--P) both;
+      }
+      @keyframes led {
+        0% {
+          background: var(--koff);
+          box-shadow: none;
+        }
+        1% {
+          background: #fff;
+          box-shadow:
+            0 0 0 16px color-mix(in srgb, var(--acc) 40%, transparent),
+            0 0 60px #fff,
+            0 0 160px var(--acc);
+        }
+      }
+      .leg {
+        position: absolute;
+        left: 58px;
+        bottom: 50px;
+        display: flex;
+        align-items: center;
+        gap: 26px;
+        color: var(--acc);
+        text-shadow: 0 0 26px var(--glow);
+      }
+      .leg svg {
+        display: block;
+        width: 74px;
+        height: 82px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 7;
+        stroke-linejoin: round;
+        stroke-linecap: round;
+        filter: drop-shadow(0 0 14px var(--glow));
+      }
+      .leg span {
+        font-size: 88px;
+        font-weight: 600;
+        line-height: 1;
+        letter-spacing: -0.005em;
+        white-space: nowrap;
+      }
+      .go .leg {
+        animation: legon 0.6s ease-out var(--P) both;
+      }
+      @keyframes legon {
+        0% {
+          color: var(--kleg);
+          text-shadow: none;
+        }
+        10% {
+          color: #fff;
+          text-shadow: 0 0 40px var(--acc);
+        }
+      }
+
+      /* PALEC: płaski rysunek, tylko w animacji (w kadrze końcowym go nie ma) */
+      .finger {
+        position: absolute;
+        width: 210px;
+        height: 1100px;
+        opacity: 0;
+        transform-origin: 105px 10px;
+        pointer-events: none;
+        filter: drop-shadow(0 26px 30px rgba(0, 0, 0, 0.5));
+      }
+      .finger svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      .go .finger {
+        animation: finger 1.7s linear calc(var(--P) - 1s) both;
+      }
+      /* wciśnięcie w 59% (1,0 s z 1,7 s): palec dociska, puszcza i odjeżdża */
+      @keyframes finger {
+        0% {
+          opacity: 1;
+          transform: translate(720px, 1100px) rotate(-12deg);
+          animation-timing-function: cubic-bezier(0.2, 0.8, 0.3, 1);
+        }
+        44% {
+          opacity: 1;
+          transform: translate(26px, -70px) rotate(-27deg);
+          animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.5);
+        }
+        59% {
+          opacity: 1;
+          transform: translate(0, 40px) rotate(-26deg) scale(0.97);
+          animation-timing-function: linear;
+        }
+        66% {
+          opacity: 1;
+          transform: translate(0, 40px) rotate(-26deg) scale(0.97);
+          animation-timing-function: cubic-bezier(0.3, 0, 0.7, 1);
+        }
+        76% {
+          opacity: 1;
+          transform: translate(14px, -50px) rotate(-25deg);
+          animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.6);
+        }
+        99% {
+          opacity: 1;
+          transform: translate(760px, 1150px) rotate(-10deg);
+        }
+        100% {
+          opacity: 0;
+          transform: translate(760px, 1150px) rotate(-10deg);
+        }
+      }
+
+      /* PODPIS pod klawiszem: wbija się uderzeniami */
+      .cap {
+        position: absolute;
+        left: 72px;
+        right: 72px;
+        top: 1232px;
+        text-align: center;
+        font-size: 74px;
+        line-height: 1.04;
+        text-wrap: balance;
+        color: var(--fg);
+      }
+      .cap .w {
+        display: inline-block;
+        transform-origin: 50% 60%;
+      }
+      .go .cap .w {
+        animation: slam 0.42s linear calc(var(--g4) + var(--i) * 0.24s) both;
+      }
+      @keyframes slam {
+        0% {
+          opacity: 0;
+          transform: scale(2.2) rotate(-4deg);
+        }
+        55% {
+          opacity: 1;
+          transform: scale(0.93) rotate(1deg);
+        }
+        100% {
+          opacity: 1;
+          transform: none;
+        }
+      }
+
+      /* DOPISEK na dole: wystukuje się litera po literze */
+      .small {
+        position: absolute;
+        left: 150px;
+        right: 150px;
+        top: 1480px;
+        height: 326px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        font-size: 44px;
+        line-height: 1.3;
+        text-wrap: balance;
+        color: var(--fg);
+        opacity: 0.86;
+      }
+      .small > div {
+        width: 100%;
+        text-wrap: balance;
+      }
+      .go .small .c {
+        animation: typ 0.06s linear calc(var(--g5) + var(--i) * 0.028s) both;
+      }
+      @keyframes typ {
+        from {
+          opacity: 0;
+        }
+      }
+
+      .foot span:last-child {
+        color: var(--fg);
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <div
+        class="card"
+        id="card"
+        title="Kliknij albo naciśnij R, żeby odtworzyć animację od początku"
+      >
+        <div class="cam" id="cam">
+          <i class="ln v" style="left: 48px"></i
+          ><i class="ln v" style="left: 1031px"></i>
+          <i class="ln h" style="top: 126px"></i
+          ><i class="ln h" style="top: 1480px"></i
+          ><i class="ln h" style="top: 1806px"></i>
+
+          <div class="top in" style="--d: 0.05s">
+            <b class="h"><i data-mark></i>AI Wrapped</b><span id="year"></span>
+          </div>
+
+          <div class="numw" id="numw">
+            <b class="h" id="n" data-dur="1000" data-over="1.3"></b>
+          </div>
+
+          <div class="keyw" id="keyw">
+            <div class="halo"></div>
+            <div class="ring" style="--r: 0s"></div>
+            <div class="ring" style="--r: 0.14s"></div>
+            <div class="ring" style="--r: 0.28s"></div>
+            <div class="key" id="key">
+              <div class="face" id="face">
+                <i class="led" id="led"></i>
+                <div class="leg">
+                  <svg viewBox="0 0 74 82" aria-hidden="true">
+                    <path d="M37 6 L68 38 H51 V56 H23 V38 H6 Z" />
+                    <path d="M23 72 H51" />
+                  </svg>
+                  <span>caps lock</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="cap h" id="cap"></div>
+
+          <div class="small" id="small"><div id="smallTxt"></div></div>
+
+          <div class="finger" id="finger">
+            <svg viewBox="0 0 210 1100" aria-hidden="true">
+              <path
+                d="M12 128 C12 52 54 8 105 8 C156 8 198 52 198 128 L206 1100 L4 1100 Z"
+                fill="#F1F1F1"
+              />
+              <rect x="48" y="30" width="114" height="150" rx="54" fill="#D4D4D4" />
+              <path
+                d="M60 352 Q105 374 150 352"
+                fill="none"
+                stroke="#C8C8C8"
+                stroke-width="7"
+                stroke-linecap="round"
+              />
+              <path
+                d="M72 386 Q105 400 138 386"
+                fill="none"
+                stroke="#C8C8C8"
+                stroke-width="7"
+                stroke-linecap="round"
+              />
+              <path
+                d="M56 700 Q105 724 154 700"
+                fill="none"
+                stroke="#C8C8C8"
+                stroke-width="7"
+                stroke-linecap="round"
+              />
+            </svg>
+          </div>
+
+          <div class="foot in" id="foot">
+            <span id="user"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      (() => {
+        const $ = (id) => document.getElementById(id);
+        const q = new URLSearchParams(location.search),
+          card = $("card"),
+          cam = $("cam");
+        const D = window.DANE || {},
+          PW = D.powiedzonka || {};
+        const esc = (s) =>
+          String(s == null ? "" : s).replace(
+            /[&<>"]/g,
+            (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
+          );
+
+        // Zestawy kolorów: 1-4 ciemne (czarne tło i neon), 5-6 jaskrawe (neonowe tło, czarny klawisz). Domyślnie 1.
+        const NEON = {
+          1: "#D6FF2E",
+          2: "#FF4FA3",
+          3: "#FF6A2B",
+          4: "#3FE0FF",
+          5: "#FFD60A",
+          6: "#FF5FA8",
+        };
+        const p = NEON[+q.get("p")] ? +q.get("p") : 1,
+          neon = NEON[p];
+        const vars =
+          p >= 5
+            ? {
+                bg: neon,
+                fg: "#0A0A0A",
+                acc: "#0A0A0A",
+                ink: neon,
+                muted: "rgba(0,0,0,.75)",
+                line: "rgba(0,0,0,.22)",
+                kskirt: "#0A0A0A",
+                kface: "#1A1A1A",
+                koff: "#3A3A3A",
+                kleg: "#6A6A6A",
+                glow: "rgba(0,0,0,.28)",
+              }
+            : { acc: neon };
+        for (const k in vars) card.style.setProperty("--" + k, vars[k]);
+        // na jaskrawym tle klawisz jest czarny, a dioda i napis na nim świecą kolorem tła
+        if (p >= 5)
+          document.querySelectorAll(".led, .leg").forEach((e) => {
+            e.style.setProperty("--acc", neon);
+            e.style.setProperty("--glow", "color-mix(in srgb, " + neon + " 55%, transparent)");
+          });
+
+        // Oś czasu dla każdego prowadzenia kamery (sekundy): g1 klawisz, P wciśnięcie, g3 liczba, g4 podpis, g5 dopisek
+        const K = q.has("k") ? +q.get("k") || 0 : 1;
+        const TL = {
+          0: { g1: 0.15, P: 1.9, g3: 2.05, g4: 3.2, g5: 4.2 },
+          1: { g1: 0.2, P: 2.1, g3: 2.25, g4: 3.5, g5: 5.0 },
+        };
+        const T = TL[K] || TL[0];
+
+        // Formy i łamanie: liczba nie odrywa się od słów obok, krótkie przyimki łączą się z następnym słowem
+        const NB = "\u00a0";
+        const nbsp = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, NB);
+        const plural = (n, one, few, many) =>
+          n === 1
+            ? one
+            : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)
+              ? few
+              : many;
+        const glue = (s) => {
+          s = String(s)
+            .replace(/ +(?=[\d])/g, NB)
+            .replace(/(\d[\d,.%]*) +/g, "$1" + NB);
+          for (let k = 0; k < 2; k++)
+            s = s.replace(
+              /(^|[ \u00a0„(])(w|z|i|a|o|u|na|ze|do|od|po|za|we|że|co|tu) +/gi,
+              "$1$2" + NB,
+            );
+          // ostatnie dwa słowa razem: żadne słowo nie zostaje samo w ostatniej linii
+          return s.replace(/ +(?=\S+$)/, NB);
+        };
+
+        // DANE
+        const caps = Math.max(0, Math.round(+PW.caps || 0));
+        const dni = +PW.dni || 0;
+        $("year").textContent = "#" + (D.rok || "");
+        $("user").textContent = D.uzytkownik || "";
+
+        // LICZBA nad klawiszem
+        const nEl = $("n");
+        nEl.dataset.count = caps;
+        nEl.dataset.start = Math.round(T.g3 * 1000);
+
+        // PODPIS pod klawiszem (zatwierdzony tekst, forma liczebnika z danych)
+        const capTxt =
+          plural(caps, "POLECENIE", "POLECENIA", "POLECEŃ") + " W CAŁOŚCI WIELKIMI LITERAMI";
+        let wi = 0;
+        $("cap").innerHTML = glue(capTxt)
+          .split(" ")
+          .map((w) => '<span class="w" style="--i:' + wi++ + '">' + esc(w) + "</span>")
+          .join(" ");
+        const nCapWords = wi;
+
+        // DOPISEK: „mniej więcej co N dni ktoś tu podnosi głos”, N = dni / caps, zaokrąglone
+        let small = "";
+        if (caps > 0 && dni > 0) {
+          const co = Math.max(1, Math.round(dni / caps));
+          small = "mniej więcej co " + co + " " + (co === 1 ? "dzień" : "dni") + " ktoś tu podnosi głos";
+        }
+        let ci = 0;
+        $("smallTxt").innerHTML = glue(small)
+          .split("")
+          .map((ch) =>
+            ch === " " || ch === NB
+              ? ch
+              : '<span class="c" style="--i:' + ci++ + '">' + esc(ch) + "</span>",
+          )
+          .join("");
+
+        // czasy grup w CSS
+        card.style.setProperty("--g1", T.g1 + "s");
+        card.style.setProperty("--P", T.P + "s");
+        card.style.setProperty("--g3", T.g3 + "s");
+        card.style.setProperty("--g4", T.g4 + "s");
+        card.style.setProperty("--g5", T.g5 + "s");
+        card.style.setProperty("--sh2", T.g4 + (nCapWords - 1) * 0.24 + 0.2 + "s");
+        $("foot").style.setProperty("--d", T.g5 + ci * 0.028 + 0.25 + "s");
+
+        // położenie elementu w układzie karty (bez transformacji animacji)
+        const box = (el) => {
+          let x = 0,
+            y = 0,
+            e = el;
+          while (e && e !== cam) {
+            x += e.offsetLeft;
+            y += e.offsetTop;
+            e = e.offsetParent;
+          }
+          return { x, y, w: el.offsetWidth, h: el.offsetHeight };
+        };
+
+        // UKŁAD: liczba mieści się w szerokości karty, palec celuje w prawą część klawisza
+        function layout() {
+          const w = $("numw");
+          let fs = 440;
+          nEl.style.fontSize = fs + "px";
+          while (w.scrollWidth > w.clientWidth && fs > 200) nEl.style.fontSize = (fs -= 10) + "px";
+          const f = box($("face"));
+          const fg = $("finger");
+          fg.style.left = f.x + f.w * 0.66 - 105 + "px";
+          fg.style.top = f.y + f.h * 0.42 - 10 + "px";
+        }
+        layout();
+        if (document.fonts) document.fonts.ready.then(layout);
+        window.__layout = layout;
+
+        /* KAMERA. shot(x, y, zoom, obrót) ustawia kamerę tak, żeby punkt (x, y) karty był na środku kadru. */
+        if (K !== 1) return;
+        const shot = (x, y, z, r = 0) =>
+          `translate(540px,960px) rotate(${r}deg) scale(${z}) translate(${-x}px,${-y}px)`;
+        const FULL = shot(540, 960, 1, 0);
+        const cy = (y, z) => Math.max(960 / z, Math.min(1920 - 960 / z, y));
+        const cx = (x, z) => Math.max(540 / z, Math.min(1080 - 540 / z, x));
+        const EO = "cubic-bezier(.2,.8,.2,1)",
+          IO = "cubic-bezier(.6,0,.4,1)",
+          BACK = "cubic-bezier(.3,1.4,.5,1)",
+          LIN = "linear";
+        let running = [];
+
+        function path() {
+          const kb = box($("keyw")),
+            kx = kb.x + kb.w / 2,
+            ky = kb.y + kb.h / 2;
+          const nb = box($("numw")),
+            cb = box($("cap"));
+          // klawisz z bliska: środek trochę w prawo, tam gdzie celuje palec
+          const z0 = 1.42,
+            z1 = 1.3;
+          // liczba z klawiszem: od góry liczby do dołu klawisza, cała szerokość klawisza
+          const nkY = (nb.y + kb.y + kb.h) / 2,
+            nkZ = Math.min(1.12, 1920 / (kb.y + kb.h - nb.y + 260));
+          // klawisz z podpisem
+          const kcY = (kb.y + cb.y + cb.h) / 2,
+            kcZ = Math.min(1.12, 1920 / (cb.y + cb.h - kb.y + 260));
+          const P = T.P;
+          return [
+            [0, shot(cx(kx + 70, z0), cy(ky, z0), z0, -3), EO],
+            [P - 0.02, shot(cx(kx + 40, z1), cy(ky + 10, z1), z1, -1.2), LIN],
+            [P + 0.06, shot(cx(kx + 40, 1.4), cy(ky + 20, 1.4), 1.4, 1.4), EO],
+            [P + 0.4, shot(cx(kx + 20, 1.28), cy(ky, 1.28), 1.28, -0.4), IO],
+            [P + 0.9, shot(540, cy(nkY, nkZ), nkZ, 0.5), LIN],
+            [T.g4 - 0.35, shot(540, cy(nkY + 20, nkZ), nkZ, 0.2), IO],
+            [T.g4 + 0.15, shot(540, cy(kcY, kcZ), kcZ, -0.4), LIN],
+            [T.g4 + 1.25, shot(540, cy(kcY + 10, kcZ * 1.015), kcZ * 1.015, -0.6), BACK],
+            [T.g4 + 1.95, FULL, LIN],
+          ];
+        }
+
+        card.addEventListener("play", () => {
+          running.forEach((r) => r.cancel());
+          running = [];
+          const pth = path();
+          const total = pth[pth.length - 1][0];
+          running.push(
+            cam.animate(
+              pth.map(([t, tr, e]) => ({
+                transform: tr,
+                offset: t / total,
+                easing: e,
+              })),
+              { duration: total * 1000, fill: "both" },
+            ),
+          );
+        });
+      })();
+    </script>
+    <script src="base.js"></script>
+  </body>
+</html>

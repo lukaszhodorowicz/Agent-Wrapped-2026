@@ -1,0 +1,846 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AI Wrapped: powiedzonka, słownik polsko-agentowy</title>
+    <script>
+      (function () {
+        var d = new URLSearchParams(location.search).get("d");
+        document.write(
+          '<script src="' + (d ? "dane-" + d : "dane") + '.js"><\/script>',
+        );
+      })();
+    </script>
+    <link rel="stylesheet" href="fonts.css" />
+    <link rel="stylesheet" href="base.css" />
+    <style>
+      /* KARTA POWIEDZONKA, UKŁAD 11 „SŁOWNIK POLSKO-AGENTOWY”. Wzór „limonka z pazurem”, dane z window.DANE.powiedzonka.
+   Adres:
+     ?p=1..6  zestaw kolorów (domyślnie 5, żółty jaskrawy; 5-6 jaskrawe odwrócone),
+     ?k=0..1  kamera (domyślnie 1; 0 = bez kamery),
+     ?d=nazwa plik danych dane-<nazwa>.js (np. ?d=maly),
+     ?static  gotowy kadr bez animacji.
+   Teksty karty (zatwierdzone 18.12.2026): kolumny „MÓWISZ” i „AGENT SŁYSZY”, wiersze „zwrot (liczba)” → tłumaczenie.
+   Wiersze: DANE.powiedzonka.slownik w kolejności z danych, najwyżej cztery; tłumaczenia dosłownie z pola agent_slyszy.
+   Pusty słownik (mała użytkowniczka): otwarta książka z samymi nagłówkami kolumn, bez błędów.
+   Rysunek: otwarty słownik, lewa strona „MÓWISZ”, prawa „AGENT SŁYSZY”; na grzbiecie przy każdym wierszu
+   zębatka ze strzałką, która „tłumaczy” zwrot.
+
+   ANIMACJA WEJŚCIA (ok. 6,7 s ruchu, potem kadr stoi):
+     0,15-1,15 s  książka spada z góry, ugina się i odbija;
+     0,85-1,55 s  prawa strona otwiera się na grzbiecie z przechyłem; zębatki wyskakują na grzbiecie;
+     1,0 / 1,35 s nagłówki kolumn wbijają się jak pieczątki, kreski pod nimi strzelają od grzbietu;
+     od 1,45 s    co 1,25 s jeden wiersz: lewa kolumna wpisuje się litera po literze z kursorem,
+                  liczba w nawiasie wskakuje, zębatka obraca się zrywami („skrzypi”), a po pół sekundy
+                  prawa kolumna „tłumaczy się”: tłumaczenie opada na zardzewiałym zawiasie, szarpie i staje;
+                  przy zwrocie z największą liczbą karta raz się trzęsie;
+     koniec+0,1 s stopka z nazwą użytkownika.
+   KAMERA k=1 „Lektura”: lekki najazd na spadającą książkę, potem przy każdym wierszu kamera czyta:
+     stoi na lewej kolumnie, gdy zwrot się wpisuje, przejeżdża przez grzbiet na tłumaczenie, gdy skrzypi,
+     i zjeżdża do następnego wiersza; po ostatnim tłumaczeniu odjazd z odbiciem do pełnego kadru (ok. 7,2 s). */
+      .card {
+        --bg: #0a0a0a;
+        --fg: #fff;
+        --acc: #ffd60a;
+        --ink: #0a0a0a;
+        --muted: rgba(255, 255, 255, 0.56);
+        --line: rgba(255, 255, 255, 0.15);
+        --shk: 0s;
+        color: var(--fg);
+      }
+      .cam {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1080px;
+        height: 1920px;
+        transform-origin: 0 0;
+        will-change: transform;
+      }
+      .top b {
+        color: var(--fg);
+      }
+      .foot span:last-child {
+        color: var(--fg);
+        font-weight: 600;
+      }
+
+      /* Trzęsienie całej karty: raz, gdy tłumaczy się zwrot z największą liczbą */
+      .card.go.shk {
+        animation: shake 0.34s linear var(--shk);
+      }
+      @keyframes shake {
+        0%,
+        100% {
+          translate: 0 0;
+          rotate: 0deg;
+        }
+        15% {
+          translate: -12px 7px;
+          rotate: -0.7deg;
+        }
+        35% {
+          translate: 10px -6px;
+          rotate: 0.6deg;
+        }
+        55% {
+          translate: -7px 4px;
+          rotate: -0.3deg;
+        }
+        75% {
+          translate: 4px -2px;
+        }
+      }
+
+      /* KSIĄŻKA: spada z góry, ugina się i odbija */
+      .book {
+        position: absolute;
+        left: 60px;
+        top: 168px;
+        width: 960px;
+        height: 1600px;
+        transform-origin: 50% 100%;
+      }
+      .go .book {
+        animation: drop 1s linear 0.15s both;
+      }
+      @keyframes drop {
+        0% {
+          transform: translateY(-1900px) rotate(-6deg);
+        }
+        45% {
+          transform: translateY(0) rotate(0) scale(1.04, 0.9);
+        }
+        60% {
+          transform: translateY(-50px) rotate(1.4deg) scale(0.98, 1.04);
+        }
+        76% {
+          transform: translateY(0) scale(1.02, 0.96);
+        }
+        88% {
+          transform: translateY(-10px) scale(0.995, 1.005);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      .pg {
+        position: absolute;
+        top: 0;
+        width: 480px;
+        height: 1600px;
+        color: var(--ink);
+      }
+      .pg.L {
+        left: 0;
+      }
+      .pg.R {
+        left: 480px;
+        transform-origin: 0 50%;
+        backface-visibility: hidden;
+      }
+      /* prawa strona otwiera się na grzbiecie */
+      .go .pg.R {
+        animation: open 0.7s cubic-bezier(0.3, 0.9, 0.4, 1) 0.85s both;
+      }
+      @keyframes open {
+        0% {
+          transform: perspective(2600px) rotateY(-179deg);
+        }
+        60% {
+          transform: perspective(2600px) rotateY(9deg);
+        }
+        80% {
+          transform: perspective(2600px) rotateY(-3deg);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      .sheet {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 480px;
+        height: 1600px;
+        overflow: visible;
+      }
+      .sheet .pp {
+        fill: var(--acc);
+      }
+      .sheet .se {
+        fill: none;
+        stroke: var(--acc);
+        stroke-width: 6;
+        stroke-linecap: round;
+      }
+      .spine {
+        position: absolute;
+        left: 478px;
+        top: 42px;
+        width: 4px;
+        height: 1496px;
+        border-radius: 2px;
+        background: var(--ink);
+        opacity: 0.3;
+      }
+
+      /* NAGŁÓWKI KOLUMN */
+      .hd {
+        position: absolute;
+        top: 76px;
+        font-size: 42px;
+        line-height: 1;
+        letter-spacing: 0.05em;
+        white-space: nowrap;
+        transform-origin: 0 50%;
+      }
+      .L .hd {
+        left: 48px;
+      }
+      .R .hd {
+        left: 52px;
+      }
+      .go .hd {
+        animation: stamp 0.42s linear var(--t) both;
+      }
+      @keyframes stamp {
+        0% {
+          opacity: 0;
+          transform: scale(2.4) rotate(-8deg);
+        }
+        60% {
+          opacity: 1;
+          transform: scale(0.92) rotate(1deg);
+        }
+        100% {
+          opacity: 1;
+          transform: none;
+        }
+      }
+      .rule {
+        position: absolute;
+        top: 140px;
+        height: 4px;
+        border-radius: 2px;
+        background: var(--ink);
+      }
+      .L .rule {
+        left: 48px;
+        right: 26px;
+        transform-origin: 100% 50%;
+      }
+      .R .rule {
+        left: 26px;
+        right: 48px;
+        transform-origin: 0 50%;
+      }
+      .go .rule {
+        animation: lnh 0.5s cubic-bezier(0.7, 0, 0.2, 1) var(--t) both;
+      }
+
+      /* WIERSZE: lewa i prawa kolumna, ta sama wysokość wierszy */
+      .col {
+        position: absolute;
+        top: 170px;
+        height: 1320px;
+        display: flex;
+        flex-direction: column;
+      }
+      .L .col {
+        left: 48px;
+        width: 366px;
+      }
+      .R .col {
+        left: 64px;
+        width: 376px;
+      }
+      .row {
+        flex: 1 1 0;
+        min-height: 0;
+        position: relative;
+        display: flex;
+        align-items: center;
+      }
+      .row + .row::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 0;
+        border-top: 4px dotted
+          color-mix(in srgb, var(--ink) 38%, transparent);
+        transform-origin: 0 50%;
+      }
+      .L .row + .row::before {
+        transform-origin: 100% 50%;
+      }
+      .go .row + .row::before {
+        animation: lnh 0.6s cubic-bezier(0.7, 0, 0.2, 1) 1.2s both;
+      }
+
+      /* lewa kolumna: zwrot wpisuje się litera po literze, liczba w nawiasie przy ostatnim słowie */
+      .hw {
+        width: 100%;
+        white-space: pre;
+        line-height: 1.04;
+        font-size: 80px;
+      }
+      .hw.wrap {
+        white-space: normal;
+      }
+      .wd {
+        letter-spacing: -0.02em;
+      }
+      .c {
+        position: relative;
+      }
+      .go .c {
+        animation: typ 0.3s ease-out var(--t) both;
+      }
+      @keyframes typ {
+        0% {
+          opacity: 0;
+        }
+        1% {
+          opacity: 1;
+          text-shadow: 0 0 18px var(--ink);
+        }
+        100% {
+          opacity: 1;
+          text-shadow: none;
+        }
+      }
+      /* kursor stoi za literą, która właśnie się wpisała; za ostatnią mruga do tłumaczenia */
+      .c::after {
+        content: "";
+        position: absolute;
+        right: -0.07em;
+        top: 0.1em;
+        bottom: 0.02em;
+        width: 0.07em;
+        background: var(--ink);
+        opacity: 0;
+      }
+      /* bez wypełnienia: kursor widać tylko w czasie trwania animacji (Chrome kończy na postępie 0,9999999,
+         więc „100%” z wypełnieniem do przodu nie gasi kursora) */
+      .go .c::after {
+        animation: car var(--cd) linear var(--t);
+      }
+      .go .c.last::after {
+        animation: carb var(--cd) steps(1) var(--t);
+      }
+      @keyframes car {
+        0%,
+        100% {
+          opacity: 1;
+        }
+      }
+      @keyframes carb {
+        0%,
+        40% {
+          opacity: 1;
+        }
+        50%,
+        70% {
+          opacity: 0;
+        }
+        80%,
+        99% {
+          opacity: 1;
+        }
+        100% {
+          opacity: 0;
+        }
+      }
+      .ct {
+        display: inline-block;
+        font-size: var(--cf, 40px);
+        font-weight: 600;
+        opacity: 0.62;
+        white-space: nowrap;
+        transform-origin: 0 70%;
+      }
+      .go .ct {
+        animation: ctin 0.38s linear var(--t) both;
+      }
+      @keyframes ctin {
+        0% {
+          opacity: 0;
+          transform: scale(2) rotate(-6deg);
+        }
+        55% {
+          opacity: 0.62;
+          transform: scale(0.9) rotate(2deg);
+        }
+        100% {
+          opacity: 0.62;
+          transform: none;
+        }
+      }
+
+      /* prawa kolumna: tłumaczenie opada na zardzewiałym zawiasie, szarpie i staje */
+      .tr {
+        width: 100%;
+        font-size: 52px;
+        line-height: 1.14;
+        font-weight: 600;
+        text-wrap: balance;
+        transform-origin: 50% 0;
+      }
+      .tr.brk {
+        overflow-wrap: break-word;
+      }
+      .go .tr {
+        animation: creak 0.55s linear var(--t) both;
+      }
+      @keyframes creak {
+        0% {
+          opacity: 0;
+          transform: perspective(900px) rotateX(-95deg);
+        }
+        12% {
+          opacity: 1;
+          transform: perspective(900px) rotateX(-68deg);
+        }
+        20% {
+          transform: perspective(900px) rotateX(-76deg) skewX(-4deg);
+        }
+        38% {
+          transform: perspective(900px) rotateX(-36deg);
+        }
+        46% {
+          transform: perspective(900px) rotateX(-44deg) skewX(3deg);
+        }
+        66% {
+          transform: perspective(900px) rotateX(-5deg);
+        }
+        74% {
+          transform: perspective(900px) rotateX(-12deg) skewX(-2deg);
+        }
+        88% {
+          transform: perspective(900px) rotateX(4deg);
+        }
+        100% {
+          opacity: 1;
+          transform: none;
+        }
+      }
+
+      /* ZĘBATKI na grzbiecie, po jednej przy każdym wierszu */
+      .gears {
+        position: absolute;
+        left: 0;
+        top: 170px;
+        width: 960px;
+        height: 1320px;
+        display: flex;
+        flex-direction: column;
+        pointer-events: none;
+      }
+      .gw {
+        flex: 1 1 0;
+        min-height: 0;
+        position: relative;
+      }
+      .gear {
+        position: absolute;
+        left: 438px;
+        top: 50%;
+        width: 84px;
+        height: 84px;
+        margin-top: -42px;
+        overflow: visible;
+      }
+      .go .gear {
+        animation: pop 0.6s cubic-bezier(0.3, 1.5, 0.5, 1) var(--tp) both;
+      }
+      .gear .g {
+        fill: var(--ink);
+        transform-box: fill-box;
+        transform-origin: center;
+      }
+      .go .gear .g {
+        animation: crank 0.75s linear var(--t) both;
+      }
+      /* obrót zrywami z cofnięciem: zębatka skrzypi; 90° = ten sam kształt co na starcie */
+      @keyframes crank {
+        0% {
+          transform: rotate(0deg);
+        }
+        16% {
+          transform: rotate(28deg);
+        }
+        24% {
+          transform: rotate(21deg);
+        }
+        42% {
+          transform: rotate(57deg);
+        }
+        50% {
+          transform: rotate(49deg);
+        }
+        70% {
+          transform: rotate(86deg);
+        }
+        80% {
+          transform: rotate(80deg);
+        }
+        100% {
+          transform: rotate(90deg);
+        }
+      }
+      .gear .ar {
+        fill: none;
+        stroke: var(--acc);
+        stroke-width: 7;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .gear .sq {
+        fill: none;
+        stroke: var(--ink);
+        stroke-width: 5;
+        stroke-linecap: round;
+        opacity: 0;
+        transform-box: view-box;
+        transform-origin: 50% 50%;
+      }
+      .go .gear .sq {
+        animation: squeak 0.5s ease-out var(--tq);
+      }
+      @keyframes squeak {
+        0% {
+          opacity: 0;
+          transform: scale(0.7);
+        }
+        25% {
+          opacity: 1;
+        }
+        100% {
+          opacity: 0;
+          transform: scale(1.25);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <div
+        class="card"
+        id="card"
+        title="Kliknij albo naciśnij R, żeby odtworzyć animację od początku"
+      >
+        <div class="cam" id="cam">
+          <i class="ln v" style="left: 48px"></i
+          ><i class="ln v" style="left: 1031px"></i>
+          <i class="ln h" style="top: 126px"></i
+          ><i class="ln h" style="top: 1806px"></i>
+
+          <div class="top in" style="--d: 0.05s">
+            <b class="h"><i data-mark></i>AI Wrapped</b><span id="year"></span>
+          </div>
+
+          <div class="book" id="book">
+            <div class="pg L">
+              <svg class="sheet" viewBox="0 0 480 1600" aria-hidden="true">
+                <path class="se" d="M10 1548 Q240 1516 478 1558" />
+                <path class="se" d="M20 1566 Q240 1534 478 1576" />
+                <path
+                  class="pp"
+                  d="M0 34 Q240 -10 480 40 L480 1540 Q240 1500 0 1530 Z"
+                />
+              </svg>
+              <div class="hd h" style="--t: 1s">MÓWISZ</div>
+              <i class="rule" style="--t: 1.05s"></i>
+              <div class="col" id="colL"></div>
+            </div>
+            <div class="pg R">
+              <svg class="sheet" viewBox="0 0 480 1600" aria-hidden="true">
+                <path class="se" d="M2 1558 Q240 1516 470 1548" />
+                <path class="se" d="M2 1576 Q240 1534 460 1566" />
+                <path
+                  class="pp"
+                  d="M0 40 Q240 -10 480 34 L480 1530 Q240 1500 0 1540 Z"
+                />
+              </svg>
+              <div class="hd h" style="--t: 1.35s">AGENT SŁYSZY</div>
+              <i class="rule" style="--t: 1.4s"></i>
+              <div class="col" id="colR"></div>
+            </div>
+            <i class="spine"></i>
+            <div class="gears" id="gears"></div>
+          </div>
+
+          <div class="foot in" id="foot">
+            <span id="user"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      (() => {
+        const $ = (id) => document.getElementById(id);
+        const q = new URLSearchParams(location.search),
+          card = $("card"),
+          cam = $("cam");
+        const D = window.DANE || {},
+          PW = D.powiedzonka || {};
+
+        // Zestawy kolorów: 1-4 ciemne (czarne tło i neon), 5-6 jaskrawe (neonowe tło i czarny panel). Domyślnie 5.
+        const NEON = {
+          1: "#D6FF2E",
+          2: "#FF4FA3",
+          3: "#FF6A2B",
+          4: "#3FE0FF",
+          5: "#FFD60A",
+          6: "#FF5FA8",
+        };
+        const p = NEON[+q.get("p")] ? +q.get("p") : 5,
+          neon = NEON[p];
+        const vars =
+          p >= 5
+            ? {
+                bg: neon,
+                fg: "#0A0A0A",
+                acc: "#0A0A0A",
+                ink: neon,
+                muted: "rgba(0,0,0,.75)",
+                line: "rgba(0,0,0,.22)",
+              }
+            : { acc: neon };
+        for (const k in vars) card.style.setProperty("--" + k, vars[k]);
+
+        const K = q.has("k") ? +q.get("k") || 0 : 1;
+
+        // Formy: liczby do 9999 bez odstępu (jak w tekstach autora), większe z twardą spacją co trzy cyfry
+        const NB = "\u00a0";
+        const num = (n) => {
+          const v = Math.round(+n || 0),
+            s = String(v);
+          return v >= 10000 ? s.replace(/\B(?=(\d{3})+$)/g, NB) : s;
+        };
+        // łamanie: krótkie przyimki i spójniki łączą się z następnym słowem, ostatnie dwa słowa razem
+        const glue = (s) => {
+          s = String(s == null ? "" : s).trim();
+          for (let k = 0; k < 2; k++)
+            s = s.replace(
+              /(^|[ \u00a0„(])(w|z|i|a|o|u|na|ze|do|od|po|za|we|że) +/gi,
+              "$1$2" + NB,
+            );
+          // ostatnie słowo dołącza do poprzedniego tylko wtedy, gdy nie jest już sklejone z przyimkiem
+          return s.replace(/ +(?=[^ \u00a0]+$)/, NB);
+        };
+
+        $("year").textContent = "#" + (D.rok || "");
+        $("user").textContent = D.uzytkownik || "";
+
+        // WIERSZE: słownik z danych, w ich kolejności, najwyżej cztery
+        const rows = (Array.isArray(PW.slownik) ? PW.slownik : [])
+          .filter((r) => r && r.mowisz && r.agent_slyszy)
+          .slice(0, 4);
+
+        // Oś czasu (sekundy): start wiersza, koniec wpisywania, start tłumaczenia
+        const R0 = 1.45,
+          STEP = 1.25,
+          TYPE = 0.4,
+          WAIT = 0.5,
+          CREAK = 0.55;
+        const GEAR =
+          '<svg class="gear" viewBox="-50 -50 100 100" aria-hidden="true">' +
+          '<g class="g">' +
+          [0, 45, 90, 135, 180, 225, 270, 315]
+            .map(
+              (a) =>
+                '<rect x="-10" y="-50" width="20" height="22" rx="4" transform="rotate(' +
+                a +
+                ')"/>',
+            )
+            .join("") +
+          '<circle r="37"/></g>' +
+          '<path class="ar" d="M-17 0H15M3 -12L15 0L3 12"/>' +
+          '<g class="sq"><path d="M40 -42L52 -56"/><path d="M50 -24L66 -30"/><path d="M28 -54L32 -70"/></g>' +
+          "</svg>";
+
+        const colL = $("colL"),
+          colR = $("colR"),
+          gears = $("gears");
+        const T = [];
+        let maxI = -1,
+          maxV = -1;
+        rows.forEach((r, i) => {
+          if (+r.liczba > maxV) {
+            maxV = +r.liczba;
+            maxI = i;
+          }
+          const s = R0 + i * STEP;
+          const chars = [...glue(r.mowisz)];
+          const per = Math.min(0.07, TYPE / Math.max(1, chars.length));
+          const e = s + chars.length * per,
+            tr = e + WAIT;
+          T.push({ s, e, tr });
+
+          // lewa kolumna
+          const rl = document.createElement("div");
+          rl.className = "row";
+          const hw = document.createElement("div");
+          hw.className = "hw";
+          const wd = document.createElement("span");
+          wd.className = "h wd";
+          chars.forEach((ch, k) => {
+            const c = document.createElement("span");
+            const last = k === chars.length - 1;
+            c.className = "c" + (last ? " last" : "");
+            c.textContent = ch;
+            c.style.setProperty("--t", (s + k * per).toFixed(3) + "s");
+            c.style.setProperty("--cd", (last ? WAIT : per).toFixed(3) + "s");
+            wd.appendChild(c);
+          });
+          hw.appendChild(wd);
+          hw.appendChild(document.createTextNode(NB));
+          const ct = document.createElement("span");
+          ct.className = "ct";
+          ct.textContent = "(" + num(r.liczba) + ")";
+          ct.style.setProperty("--t", (e + 0.03).toFixed(3) + "s");
+          hw.appendChild(ct);
+          rl.appendChild(hw);
+          colL.appendChild(rl);
+
+          // prawa kolumna
+          const rr = document.createElement("div");
+          rr.className = "row";
+          const t = document.createElement("div");
+          t.className = "tr";
+          t.textContent = glue(r.agent_slyszy);
+          t.style.setProperty("--t", tr.toFixed(3) + "s");
+          rr.appendChild(t);
+          colR.appendChild(rr);
+
+          // zębatka na grzbiecie
+          const gw = document.createElement("div");
+          gw.className = "gw";
+          gw.innerHTML = GEAR;
+          gw.style.setProperty("--tp", (1.15 + i * 0.08).toFixed(2) + "s");
+          gw.style.setProperty("--t", (e + 0.2).toFixed(3) + "s");
+          gw.style.setProperty("--tq", (tr + 0.05).toFixed(3) + "s");
+          gears.appendChild(gw);
+        });
+        if (maxI >= 0) {
+          card.classList.add("shk");
+          card.style.setProperty("--shk", (T[maxI].tr + 0.3).toFixed(2) + "s");
+        }
+        const END = T.length ? T[T.length - 1].tr + CREAK : 1.6;
+        $("foot").style.setProperty("--d", (END + 0.1).toFixed(2) + "s");
+
+        // UKŁAD: zwroty w jednej linii, jedna wielkość dla wszystkich; tłumaczenia mieszczą się w wierszu
+        function layout() {
+          const hws = [...colL.querySelectorAll(".hw")];
+          const setF = (f) =>
+            hws.forEach((h) => {
+              h.style.fontSize = f + "px";
+              h.style.setProperty("--cf", Math.max(32, Math.round(f * 0.5)) + "px");
+            });
+          let F = 84;
+          hws.forEach((h) => h.classList.remove("wrap"));
+          setF(F);
+          while (F > 50 && hws.some((h) => h.scrollWidth > h.clientWidth + 1))
+            setF((F -= 2));
+          // za długi zwrot nawet przy 50 px: łamie się, liczba zostaje przy ostatnim słowie
+          hws.forEach((h) =>
+            h.classList.toggle("wrap", h.scrollWidth > h.clientWidth + 1),
+          );
+          const trs = [...colR.querySelectorAll(".tr")];
+          let G = 54;
+          const setG = (g) => trs.forEach((t) => (t.style.fontSize = g + "px"));
+          trs.forEach((t) => t.classList.remove("brk"));
+          setG(G);
+          const over = () =>
+            trs.some(
+              (t) =>
+                t.offsetHeight > t.parentNode.clientHeight - 40 ||
+                t.scrollWidth > t.clientWidth + 1,
+            );
+          while (G > 40 && over()) setG(--G);
+          // wyjątkowo długie słowo nawet przy 40 px: łamie się, zamiast wystawać poza stronę
+          trs.forEach((t) =>
+            t.classList.toggle("brk", t.scrollWidth > t.clientWidth + 1),
+          );
+        }
+        layout();
+        if (document.fonts) document.fonts.ready.then(layout);
+        window.__layout = layout;
+
+        /* KAMERA. shot(x, y, zoom, obrót) ustawia kamerę tak, żeby punkt (x, y) karty był na środku kadru.
+     Prowadzenie to lista ujęć: [sekunda, ujęcie, sposób dojścia do następnego]. */
+        if (K !== 1) return;
+        const shot = (x, y, z, r = 0) =>
+          `translate(540px,960px) rotate(${r}deg) scale(${z}) translate(${-x}px,${-y}px)`;
+        const FULL = shot(540, 960, 1, 0);
+        const box = (el) => {
+          // położenie elementu w układzie karty (bez transformacji animacji)
+          let x = 0,
+            y = 0,
+            e = el;
+          while (e && e !== cam) {
+            x += e.offsetLeft;
+            y += e.offsetTop;
+            e = e.offsetParent;
+          }
+          return { x, y, w: el.offsetWidth, h: el.offsetHeight };
+        };
+        const EO = "cubic-bezier(.2,.8,.2,1)",
+          IO = "cubic-bezier(.6,0,.4,1)",
+          BACK = "cubic-bezier(.3,1.4,.5,1)",
+          LIN = "linear";
+        const Z = 1.3;
+        const cx = (x, z = Z) => Math.max(540 / z, Math.min(1080 - 540 / z, x));
+        const cy = (y, z = Z) => Math.max(960 / z, Math.min(1920 - 960 / z, y));
+        let running = [];
+
+        function path() {
+          // LEKTURA: kamera czyta wiersz od lewej do prawej, jak słownik
+          const P = [[0, shot(540, 900, 1.06, -1.2), EO]];
+          if (!T.length) {
+            P.push([1.6, FULL, LIN]);
+            return P;
+          }
+          const L = [...colL.children].map(box),
+            R = [...colR.children].map(box);
+          T.forEach((t, i) => {
+            const y = cy(L[i].y + L[i].h / 2),
+              xl = cx(L[i].x + L[i].w / 2),
+              xr = cx(R[i].x + R[i].w / 2);
+            const arrive = i === 0 ? t.s - 0.1 : t.s + 0.2;
+            P.push([arrive, shot(xl, y, Z, -0.8), LIN]);
+            P.push([t.e + 0.05, shot(xl, y, Z * 1.01, -0.9), IO]);
+            P.push([t.tr + 0.1, shot(xr, y, Z, 0.6), LIN]);
+            const last = i === T.length - 1;
+            P.push([t.tr + (last ? 0.45 : 0.3), shot(xr, y, Z * 1.01, 0.7), last ? BACK : IO]);
+          });
+          P.push([T[T.length - 1].tr + 1.05, FULL, LIN]);
+          return P;
+        }
+
+        card.addEventListener("play", () => {
+          running.forEach((r) => r.cancel());
+          running = [];
+          const pth = path();
+          const total = pth[pth.length - 1][0];
+          running.push(
+            cam.animate(
+              pth.map(([t, tr, e]) => ({
+                transform: tr,
+                offset: t / total,
+                easing: e,
+              })),
+              { duration: total * 1000, fill: "both" },
+            ),
+          );
+        });
+      })();
+    </script>
+    <script src="base.js"></script>
+  </body>
+</html>

@@ -1,0 +1,917 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>AI Wrapped</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -0.5 9 9' fill='%23D6FF2E' shape-rendering='crispEdges'%3E%3Crect x='4' y='0' width='1' height='2'/%3E%3Crect x='0' y='4' width='1' height='2'/%3E%3Crect x='8' y='4' width='1' height='2'/%3E%3Cpath fill-rule='evenodd' d='M1 2h7v6H1zM2 3h2v2H2zM5 3h2v2H5zM3 6h3v1H3z'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="fonts.css" />
+    <!--
+      STRONA AI WRAPPED: lokalna strona z filmem (MP4) i obrazami kart (PNG w ZIP-ie) do pobrania.
+      Szablon skilla rok-z-agentem. bin/eksport.py kopiuje go do folderu wyników jako index.html,
+      kopiuje obok karty/fonts.css i podmienia CAŁĄ treść bloku danych (jedyny skrypt typu application/json) na JSON
+      (ścieżki względne do index.html; w JSON-ie zamień "</" na "<\/", żeby nie zamknąć bloku).
+      Link do repozytorium: element z atrybutem data-repo (href="#repo") do podmiany.
+      Pole, którego brak w danych, zabiera ze strony swój element. Strona działa bez internetu.
+      Styl z kart serii (karty/base.css, wzór „limonka z pazurem”): czerń #0A0A0A, cienkie linie siatki,
+      panel w kolorze neonu, czarne kapsuły z kółkiem i strzałką, Bricolage Grotesque 700 i Figtree.
+    -->
+    <style>
+      :root {
+        --bg: #0a0a0a;
+        --fg: #fff;
+        --ink: #0a0a0a;
+        --acc: #d6ff2e;
+        --muted: rgba(255, 255, 255, 0.56);
+        --soft: rgba(255, 255, 255, 0.86);
+        --line: rgba(255, 255, 255, 0.15);
+        --gut: clamp(10px, 2.2vw, 40px);
+        --pad: clamp(16px, 2.8vw, 40px);
+        --max: 1296px;
+        --spring: cubic-bezier(0.3, 1.5, 0.5, 1);
+        --out: cubic-bezier(0.2, 0.8, 0.2, 1);
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      html {
+        background: var(--bg);
+        -webkit-text-size-adjust: 100%;
+      }
+      body {
+        position: relative;
+        min-height: 100vh;
+        background: var(--bg);
+        color: var(--fg);
+        font-family: Figtree, "Helvetica Neue", Arial, sans-serif;
+        font-weight: 500;
+        font-size: 16px;
+        line-height: 1.45;
+        overflow-x: hidden;
+      }
+      .h {
+        font-family: "Bricolage Grotesque", "Arial Black", Arial, sans-serif;
+        font-weight: 700;
+        letter-spacing: -0.012em;
+      }
+      a {
+        color: inherit;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      :focus-visible {
+        outline: 2px solid var(--acc);
+        outline-offset: 3px;
+      }
+
+      /* Linie siatki jak na kartach: dwie pionowe przy brzegach treści, poziome między sekcjami */
+      .rails {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        z-index: 0;
+      }
+      .rails i {
+        display: block;
+        height: 100%;
+        width: min(var(--max), 100% - 2 * var(--gut));
+        margin: 0 auto;
+        border-left: 1px solid var(--line);
+        border-right: 1px solid var(--line);
+        transform-origin: top;
+      }
+      .sek {
+        position: relative;
+        z-index: 1;
+        border-top: 1px solid var(--line);
+      }
+      .wrap {
+        width: min(var(--max), 100% - 2 * var(--gut));
+        margin: 0 auto;
+        padding: 0 var(--pad);
+      }
+
+      /* Nagłówek: znak i „AI Wrapped” po lewej, rok po prawej */
+      .top {
+        position: relative;
+        z-index: 2;
+      }
+      .top .wrap {
+        height: 76px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+      }
+      .top b {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 22px;
+      }
+      .top span {
+        font-size: 18px;
+        color: var(--muted);
+      }
+      .mark {
+        display: block;
+        width: 22px;
+        height: 22px;
+        fill: var(--acc);
+        flex: none;
+      }
+
+      /* FILM: odtwarzacz 9:16 i panel z liczbą i pobieraniem */
+      .film .wrap {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 32px;
+        padding-top: 32px;
+        padding-bottom: 48px;
+      }
+      .lewa {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+      }
+      .panel {
+        position: relative;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 24px;
+        min-height: 420px;
+        padding: 32px 36px 36px;
+        border-radius: 32px;
+        background: var(--acc);
+        color: var(--ink);
+        transform-origin: 50% 100%;
+      }
+      .pl {
+        font-size: 22px;
+        padding-right: 80px;
+        overflow-wrap: anywhere;
+      }
+      .badge {
+        position: absolute;
+        right: 24px;
+        top: 24px;
+        width: 64px;
+        height: 64px;
+        border-radius: 50%;
+        background: var(--ink);
+        display: grid;
+        place-items: center;
+      }
+      .badge .mark {
+        width: 28px;
+        height: 28px;
+      }
+      .num {
+        margin-top: auto;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        gap: 4px 20px;
+      }
+      .num b {
+        font-size: clamp(76px, 10.5vw, 172px);
+        line-height: 0.86;
+        letter-spacing: -0.03em;
+        white-space: nowrap;
+      }
+      .num p {
+        font-size: clamp(22px, 2.3vw, 34px);
+        line-height: 1;
+        padding-bottom: 0.3em;
+        max-width: 7em;
+      }
+      .acts {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+      /* Kapsuła ze strzałką jak na kartach: czarna, kółko w kolorze neonu */
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 14px;
+        height: 56px;
+        padding: 0 8px 0 24px;
+        border-radius: 28px;
+        background: var(--ink);
+        color: #fff;
+        font-size: 18px;
+        font-weight: 600;
+        text-decoration: none;
+        white-space: nowrap;
+        transition: transform 0.25s var(--spring);
+      }
+      .btn i {
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        background: var(--c, var(--acc));
+        display: grid;
+        place-items: center;
+        flex: none;
+      }
+      .arrow {
+        display: block;
+        width: 20px;
+        height: 20px;
+        stroke: var(--ink);
+        stroke-width: 3;
+        fill: none;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .btn:hover {
+        transform: translateY(-2px) rotate(-1.5deg);
+      }
+      .btn:hover .arrow {
+        animation: nudge 0.8s ease-in-out infinite;
+      }
+      @keyframes nudge {
+        50% {
+          transform: translateY(3px);
+        }
+      }
+      .hint {
+        font-size: 14px;
+        line-height: 1.4;
+        color: rgba(10, 10, 10, 0.78);
+        max-width: 34em;
+      }
+      .blad {
+        font-size: 16px;
+        font-weight: 600;
+      }
+
+      /* Liczby w kolumnach siatki pod panelem */
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr));
+      }
+      .st {
+        padding: 28px 24px 0 0;
+      }
+      .st + .st {
+        padding-left: 24px;
+        border-left: 1px solid var(--line);
+      }
+      .st b {
+        display: block;
+        font-size: clamp(38px, 4.4vw, 64px);
+        line-height: 0.92;
+        color: var(--acc);
+        overflow-wrap: anywhere;
+      }
+      .st span {
+        display: block;
+        margin-top: 10px;
+        font-size: 16px;
+        line-height: 1.25;
+        color: var(--soft);
+      }
+
+      .player {
+        position: relative;
+        width: clamp(300px, 30vw, 405px);
+        align-self: start;
+      }
+      .player video {
+        display: block;
+        width: 100%;
+        aspect-ratio: 9 / 16;
+        border-radius: 20px;
+        background: var(--bg);
+        object-fit: cover;
+      }
+      /* KARTY: siatka obrazów PNG z numerem i tytułem */
+      .karty .wrap {
+        padding-top: 48px;
+        padding-bottom: 64px;
+      }
+      .naglowek {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 16px 24px;
+        margin-bottom: 32px;
+      }
+      h2 {
+        font-size: clamp(34px, 3.6vw, 48px);
+        line-height: 1;
+      }
+      h2 sup {
+        font-size: 0.42em;
+        vertical-align: top;
+        margin-left: 6px;
+        color: var(--muted);
+        letter-spacing: 0;
+      }
+      .siatka {
+        list-style: none;
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+        gap: 40px 24px;
+      }
+      .k {
+        --c: var(--acc);
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+      }
+      .podglad {
+        position: relative;
+        display: block;
+        width: 100%;
+        aspect-ratio: 9 / 16;
+        border-radius: 14px;
+        overflow: hidden;
+        background: #151515;
+      }
+      .podglad img {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+      .opis {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        align-items: baseline;
+        column-gap: 10px;
+        margin-top: 14px;
+      }
+      .opis b {
+        font-size: 20px;
+        color: var(--c);
+      }
+      .opis span {
+        font-weight: 600;
+        font-size: 16px;
+        line-height: 1.2;
+        min-width: 0;
+      }
+
+      /* Stopka jak na kartach */
+      .stopka .wrap {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 8px 24px;
+        padding-top: 24px;
+        padding-bottom: 32px;
+        font-size: 15px;
+        font-weight: 600;
+      }
+      .stopka a {
+        color: var(--acc);
+        text-decoration-thickness: 1px;
+        text-underline-offset: 3px;
+      }
+      .stopka span {
+        font-weight: 500;
+        color: var(--muted);
+      }
+
+      /* Telefon i wąskie okno: film na górze, pod nim panel i liczby */
+      @media (max-width: 860px) {
+        .film .wrap {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 24px;
+          padding-top: 20px;
+          padding-bottom: 40px;
+        }
+        .player {
+          order: -1;
+          width: min(100%, 420px);
+          justify-self: center;
+        }
+        .panel {
+          min-height: 0;
+          padding: 24px 22px 26px;
+          border-radius: 26px;
+          gap: 20px;
+        }
+        .pl {
+          font-size: 19px;
+        }
+        .badge {
+          width: 52px;
+          height: 52px;
+          right: 18px;
+          top: 18px;
+        }
+        .num {
+          margin-top: 12px;
+        }
+        .btn {
+          height: 52px;
+          font-size: 17px;
+          padding-left: 20px;
+        }
+        .btn i {
+          width: 36px;
+          height: 36px;
+        }
+        .stats {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .st:nth-child(odd) {
+          padding-left: 0;
+          border-left: 0;
+        }
+        .st:nth-child(n + 3) {
+          margin-top: 8px;
+        }
+        .siatka {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 32px 18px;
+        }
+        .karty .wrap {
+          padding-top: 36px;
+        }
+      }
+      @media (max-width: 520px) {
+        .opis {
+          column-gap: 7px;
+        }
+      }
+
+      /* ANIMACJA WEJŚCIA „z jajem” (tylko pod klasą .go, bez niej strona jest kompletna):
+         linie siatki się rysują, panel spada z góry, ugina się i odbija, znaczek kręci się jak moneta,
+         wielka liczba przestrzeliwuje do 130% i wraca (skrypt), kapsuły wjeżdżają z poślizgiem,
+         sekcja filmu się trzęsie, liczby wpadają z hukiem,
+         karty w siatce wyskakują jak popcorn, każda z własnym obrotem, gdy wjeżdżają w okno. */
+      .go .rails i {
+        animation: lnv 1s cubic-bezier(0.7, 0, 0.2, 1) both;
+      }
+      @keyframes lnv {
+        from {
+          transform: scaleY(0);
+        }
+      }
+      .go .top .wrap {
+        animation: in 0.7s var(--out) 0.05s both;
+      }
+      @keyframes in {
+        from {
+          opacity: 0;
+          transform: translateY(14px);
+        }
+      }
+      .go .player {
+        animation: up 0.8s var(--out) 0.3s both;
+      }
+      @keyframes up {
+        from {
+          opacity: 0;
+          transform: translateY(40px) scale(0.96);
+        }
+      }
+      .go .panel {
+        animation: drop 0.95s linear 0.15s both;
+      }
+      @keyframes drop {
+        0% {
+          transform: translateY(-560px) rotate(-6deg);
+        }
+        45% {
+          transform: translateY(0) rotate(0) scale(1.04, 0.9);
+        }
+        60% {
+          transform: translateY(-34px) rotate(1.4deg) scale(0.98, 1.04);
+        }
+        76% {
+          transform: translateY(0) scale(1.02, 0.96);
+        }
+        88% {
+          transform: translateY(-8px) scale(0.995, 1.01);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      .go .badge {
+        animation: coin 1s var(--out) 0.7s both;
+      }
+      @keyframes coin {
+        from {
+          transform: rotateY(900deg) scale(0.2);
+        }
+      }
+      .go .acts > * {
+        animation: skid 0.7s var(--spring) calc(1.2s + var(--i, 0) * 0.12s) both;
+      }
+      @keyframes skid {
+        from {
+          opacity: 0;
+          transform: translateX(-70px) skewX(-14deg);
+        }
+        60% {
+          opacity: 1;
+          transform: translateX(8px) skewX(6deg);
+        }
+      }
+      .go .hint {
+        animation: in 0.6s var(--out) 1.6s both;
+      }
+      .go .film .wrap {
+        animation: shake 0.3s linear 2.5s;
+      }
+      @keyframes shake {
+        0%,
+        100% {
+          translate: 0 0;
+          rotate: 0deg;
+        }
+        15% {
+          translate: -9px 5px;
+          rotate: -0.4deg;
+        }
+        35% {
+          translate: 7px -4px;
+          rotate: 0.35deg;
+        }
+        55% {
+          translate: -5px 3px;
+          rotate: -0.2deg;
+        }
+        75% {
+          translate: 3px -1px;
+        }
+      }
+      .go .st {
+        animation: thud 0.5s cubic-bezier(0.5, 0, 0.7, 1.5)
+          calc(1.9s + var(--i, 0) * 0.1s) both;
+      }
+      @keyframes thud {
+        from {
+          opacity: 0;
+          transform: translateY(-46px) scale(1.25);
+        }
+        70% {
+          opacity: 1;
+        }
+      }
+      .go .k.pop {
+        animation: popcorn 0.6s var(--spring) calc(var(--i, 0) * 0.07s) both;
+      }
+      @keyframes popcorn {
+        from {
+          opacity: 0;
+          transform: scale(0.45) rotate(var(--r, -10deg));
+        }
+      }
+      .k:nth-child(5n + 1) {
+        --r: -14deg;
+      }
+      .k:nth-child(5n + 2) {
+        --r: 9deg;
+      }
+      .k:nth-child(5n + 3) {
+        --r: -6deg;
+      }
+      .k:nth-child(5n + 4) {
+        --r: 12deg;
+      }
+      .k:nth-child(5n + 5) {
+        --r: -10deg;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          animation: none !important;
+          transition: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <!-- Znak serii z kart (base.js): pikselowy agent AI, głowa robota z anteną -->
+      <symbol id="znak" viewBox="0 -0.5 9 9">
+        <rect x="4" y="0" width="1" height="2" />
+        <rect x="0" y="4" width="1" height="2" />
+        <rect x="8" y="4" width="1" height="2" />
+        <path
+          fill-rule="evenodd"
+          d="M1 2h7v6H1zM2 3h2v2H2zM5 3h2v2H5zM3 6h3v1H3z"
+        />
+      </symbol>
+      <symbol id="w-dol" viewBox="0 0 24 24">
+        <path d="M12 4v15M6 13l6 6 6-6" />
+      </symbol>
+    </svg>
+
+    <div class="rails" aria-hidden="true"><i></i></div>
+
+    <header class="top">
+      <div class="wrap">
+        <b class="h"
+          ><svg class="mark" shape-rendering="crispEdges" aria-hidden="true">
+            <use href="#znak" /></svg
+          >AI Wrapped</b
+        >
+        <span class="h" id="rok"></span>
+      </div>
+    </header>
+
+    <main>
+      <section class="sek film" id="film" aria-label="Film">
+        <div class="wrap">
+          <div class="lewa">
+            <div class="panel">
+              <div class="pl h" id="uzytkownik"></div>
+              <div class="badge" aria-hidden="true">
+                <svg class="mark" shape-rendering="crispEdges">
+                  <use href="#znak" />
+                </svg>
+              </div>
+              <div class="num" id="liczba-glowna">
+                <b class="h" id="liczba-wartosc"></b>
+                <p class="h" id="liczba-etykieta"></p>
+              </div>
+              <div class="acts" id="pobierz">
+                <a class="btn" id="pobierz-film" href="#" download
+                  >Pobierz film<i
+                    ><svg class="arrow" aria-hidden="true">
+                      <use href="#w-dol" /></svg></i
+                ></a>
+                <a class="btn" id="pobierz-obrazy" href="#" download
+                  >Pobierz obrazy<i
+                    ><svg class="arrow" aria-hidden="true">
+                      <use href="#w-dol" /></svg></i
+                ></a>
+              </div>
+              <p class="hint" id="podpowiedz-plik" hidden>
+                Jeśli plik się otwiera zamiast pobrać, kliknij przycisk prawym
+                i wybierz „Zapisz link jako”.
+              </p>
+              <p class="blad" id="blad-danych" hidden>
+                Nie udało się wczytać danych strony.
+              </p>
+            </div>
+            <div class="stats" id="liczby"></div>
+          </div>
+          <div class="player" id="odtwarzacz">
+            <video
+              id="wideo"
+              controls
+              playsinline
+              preload="metadata"
+              aria-label="Film AI Wrapped"
+            ></video>
+          </div>
+        </div>
+      </section>
+
+      <section class="sek karty" id="karty" aria-labelledby="karty-tytul">
+        <div class="wrap">
+          <div class="naglowek">
+            <h2 class="h" id="karty-tytul">
+              Karty<sup id="karty-liczba"></sup>
+            </h2>
+          </div>
+          <ol class="siatka" id="siatka"></ol>
+        </div>
+      </section>
+    </main>
+
+    <footer class="sek stopka">
+      <div class="wrap">
+        <p>
+          Zrobione skillem
+          <a href="#repo" data-repo target="_blank" rel="noopener"
+            >rok-z-agentem</a
+          >
+        </p>
+        <span id="stopka-uzytkownik"></span>
+      </div>
+    </footer>
+
+    <script id="dane-galerii" type="application/json">
+      {
+        "rok": 2026,
+        "uzytkownik": "@ania.pisze",
+        "film": {
+          "mp4": "film/ai-wrapped-2026.mp4",
+          "plakat": "karty/01-okladka.png"
+        },
+        "karty": [
+          {"nr": 1, "id": "okladka", "tytul": "Okładka", "kolor": "#FF4FA3", "png": "karty/01-okladka.png"},
+          {"nr": 2, "id": "tokeny", "tytul": "Tokeny", "kolor": "#FF6A2B", "png": "karty/02-tokeny.png"}
+        ],
+        "zip": "ai-wrapped-2026-obrazy.zip",
+        "liczby": [
+          {"etykieta": "tokenów", "wartosc": "260 mld"},
+          {"etykieta": "dni z rzędu", "wartosc": "327"}
+        ]
+      }
+    </script>
+
+    <script>
+      (() => {
+        const $ = (id) => document.getElementById(id);
+        const ukryj = (el) => el && (el.hidden = true);
+
+        // Dane: błąd w JSON-ie nie wywraca strony, tylko pokazuje krótką informację
+        let D = {};
+        try {
+          D = JSON.parse($("dane-galerii").textContent) || {};
+          if (typeof D !== "object" || Array.isArray(D)) D = {};
+        } catch (e) {
+          D = {};
+          $("blad-danych").hidden = false;
+        }
+
+        const tekst = (v) =>
+          v === null || v === undefined ? "" : String(v).trim();
+        const kolor = (v) =>
+          /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(tekst(v)) ? tekst(v) : "";
+        // Tylko ścieżki względne albo http(s); nic, co mogłoby uruchomić skrypt
+        const sciezka = (v) => {
+          const s = tekst(v);
+          if (!s) return "";
+          if (/^[a-z][a-z0-9+.-]*:/i.test(s) && !/^https?:/i.test(s)) return "";
+          return s;
+        };
+        const link = (el, href) => {
+          if (!el) return false;
+          if (!href) {
+            ukryj(el);
+            return false;
+          }
+          el.setAttribute("href", href);
+          return true;
+        };
+
+        const rok = tekst(D.rok);
+        const uzytkownik = tekst(D.uzytkownik);
+        document.title = "AI Wrapped" + (rok ? " " + rok : "") +
+          (uzytkownik ? ": " + uzytkownik : "");
+        $("rok").textContent = rok ? "#" + rok : "";
+        $("uzytkownik").textContent = uzytkownik;
+        $("stopka-uzytkownik").textContent = uzytkownik;
+        if (!uzytkownik) ukryj($("uzytkownik"));
+
+        // Film
+        const F = D.film && typeof D.film === "object" ? D.film : {};
+        const filmMp4 = sciezka(F.mp4);
+        const wideo = $("wideo");
+        if (filmMp4) {
+          const plakat = sciezka(F.plakat);
+          if (plakat) wideo.setAttribute("poster", plakat);
+          wideo.setAttribute("src", filmMp4);
+          if (rok) wideo.setAttribute("aria-label", "Film AI Wrapped " + rok);
+        } else {
+          ukryj($("odtwarzacz"));
+          document.querySelector(".panel").style.minHeight = "0";
+          $("film").querySelector(".wrap").style.gridTemplateColumns = "minmax(0, 1fr)";
+        }
+
+        const maFilm = link($("pobierz-film"), filmMp4);
+        const maObrazy = link($("pobierz-obrazy"), sciezka(D.zip));
+        if (!maFilm && !maObrazy) ukryj($("pobierz"));
+        [...$("pobierz").children]
+          .filter((e) => !e.hidden)
+          .forEach((e, i) => e.style.setProperty("--i", i));
+        if (location.protocol === "file:" && (maFilm || maObrazy))
+          $("podpowiedz-plik").hidden = false;
+
+        // Liczby: pierwsza wielka na panelu, reszta w kolumnach pod nim
+        const L = (Array.isArray(D.liczby) ? D.liczby : [])
+          .map((x) => ({ w: tekst(x && x.wartosc), e: tekst(x && x.etykieta) }))
+          .filter((x) => x.w);
+        if (L.length) {
+          $("liczba-wartosc").textContent = L[0].w;
+          $("liczba-etykieta").textContent = L[0].e;
+        } else if (rok) {
+          $("liczba-wartosc").textContent = rok;
+          ukryj($("liczba-etykieta"));
+        } else ukryj($("liczba-glowna"));
+        const reszta = L.slice(1);
+        const stats = $("liczby");
+        stats.style.setProperty("--n", Math.min(Math.max(reszta.length, 1), 3));
+        reszta.forEach((x, i) => {
+          const d = document.createElement("div");
+          d.className = "st";
+          d.style.setProperty("--i", i);
+          const b = document.createElement("b");
+          b.className = "h";
+          b.textContent = x.w;
+          d.appendChild(b);
+          if (x.e) {
+            const s = document.createElement("span");
+            s.textContent = x.e;
+            d.appendChild(s);
+          }
+          stats.appendChild(d);
+        });
+        if (!reszta.length) ukryj(stats);
+
+        // Karty: obraz PNG, pod nim numer i tytuł
+        const K = (Array.isArray(D.karty) ? D.karty : []).filter(
+          (k) => k && typeof k === "object" && sciezka(k.png),
+        );
+        const siatka = $("siatka");
+        K.forEach((k, idx) => {
+          const nr = Number.isFinite(+k.nr) && +k.nr > 0 ? +k.nr : idx + 1;
+          const tytul = tekst(k.tytul) || "Karta " + nr;
+          const li = document.createElement("li");
+          li.className = "k";
+          li.style.setProperty("--i", idx % 5);
+          const c = kolor(k.kolor);
+          if (c) li.style.setProperty("--c", c);
+
+          const pod = document.createElement("div");
+          pod.className = "podglad";
+          const img = document.createElement("img");
+          img.src = sciezka(k.png);
+          img.alt = "Karta " + nr + ": " + tytul;
+          img.width = 1080;
+          img.height = 1920;
+          pod.appendChild(img);
+          li.appendChild(pod);
+
+          const opis = document.createElement("div");
+          opis.className = "opis";
+          const b = document.createElement("b");
+          b.className = "h";
+          b.textContent = String(nr).padStart(2, "0");
+          const s = document.createElement("span");
+          s.textContent = tytul;
+          opis.append(b, s);
+          li.appendChild(opis);
+          siatka.appendChild(li);
+        });
+        if (K.length) $("karty-liczba").textContent = K.length;
+        else ukryj($("karty"));
+        if (!filmMp4 && !K.length) {
+          $("blad-danych").hidden = false;
+          ukryj($("pobierz"));
+        }
+
+        // Animacja wejścia: po wczytaniu czcionek, najpóźniej po 1,2 s; bez niej strona jest kompletna
+        const ruch = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const licznik = (el) => {
+          const m = el.textContent.match(/^(\d{1,3}(?:[\s\u00a0]\d{3})*|\d+)(,\d+)?(.*)$/s);
+          if (!m) return;
+          const cel = parseFloat(m[1].replace(/[\s\u00a0]/g, "") + (m[2] ? "." + m[2].slice(1) : ""));
+          const dec = m[2] ? m[2].length - 1 : 0;
+          const koniec = el.textContent;
+          const fmt = (v) => {
+            const [a, b] = v.toFixed(dec).split(".");
+            return a.replace(/\B(?=(\d{3})+$)/g, "\u00a0") + (b ? "," + b : "") + m[3];
+          };
+          const ease = (t) => 1 - Math.pow(1 - t, 3);
+          const start = performance.now() + 900, dur = 1500, over = 1.3;
+          el.textContent = fmt(0);
+          (function klatka(now) {
+            const p = Math.max(0, Math.min(1, (now - start) / dur));
+            const v = p < 0.7
+              ? cel * over * ease(p / 0.7)
+              : cel * (over - (over - 1) * ease((p - 0.7) / 0.3));
+            el.textContent = p >= 1 ? koniec : fmt(v);
+            if (p < 1) requestAnimationFrame(klatka);
+          })(performance.now());
+        };
+        const wejscie = () => {
+          document.body.classList.add("go");
+          if (!$("liczba-glowna").hidden) licznik($("liczba-wartosc"));
+          if ("IntersectionObserver" in window) {
+            const io = new IntersectionObserver(
+              (wpisy) =>
+                wpisy.forEach((w) => {
+                  if (!w.isIntersecting) return;
+                  w.target.classList.add("pop");
+                  io.unobserve(w.target);
+                }),
+              { rootMargin: "0px 0px -8% 0px" },
+            );
+            siatka.querySelectorAll(".k").forEach((k) => io.observe(k));
+          }
+        };
+        if (ruch)
+          Promise.race([
+            document.fonts ? document.fonts.ready : Promise.resolve(),
+            new Promise((r) => setTimeout(r, 1200)),
+          ]).then(wejscie);
+      })();
+    </script>
+  </body>
+</html>

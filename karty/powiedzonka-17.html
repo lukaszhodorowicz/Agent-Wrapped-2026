@@ -1,0 +1,767 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AI Wrapped: powiedzonka, chmura słów</title>
+    <script>
+      (function () {
+        var d = new URLSearchParams(location.search).get("d");
+        document.write(
+          '<script src="' + (d ? "dane-" + d : "dane") + '.js"><\/script>',
+        );
+      })();
+    </script>
+    <link rel="stylesheet" href="fonts.css" />
+    <link rel="stylesheet" href="base.css" />
+    <style>
+      /* KARTA POWIEDZONKA, UKŁAD 17 „CHMURA SŁÓW”. Wzór „limonka z pazurem” (D-2026-12-19-02), dane z window.DANE.powiedzonka.
+   Adres:
+     ?p=1..6  zestaw kolorów (domyślnie 5, żółty; 5-6 jaskrawe odwrócone),
+     ?k=0..1  kamera (domyślnie 1; 0 = bez kamery),
+     ?d=nazwa plik danych dane-<nazwa>.js (np. ?d=maly),
+     ?static  gotowy kadr bez animacji.
+   Na karcie tylko zatwierdzone teksty układu 17 i liczby z danych.
+   Słowa: DANE.powiedzonka.zwroty i przeklenstwa razem, tylko te z co najmniej 10 wystąpieniami, malejąco.
+   W dymku najwyżej 14 największych, piętnaste to najmniejsze z całej listy: stoi z boku z podpisem
+   „tylko N razy przez cały rok”. Wielkość litery rośnie z pierwiastkiem liczby, więc pole słowa rośnie z liczbą.
+   Największe słowo stoi w środku dymka. Układ liczy skrypt po wczytaniu czcionek (spirala od środka, bez nachodzenia).
+
+   ANIMACJA WEJŚCIA (ok. 6,3 s ruchu, potem kadr stoi):
+     0,15-0,85 s  dymek wyskakuje z ogonka i odbija się;
+     0,9 s        najmniejsze słowo wpada samo na środek dymka;
+     1,35-4,3 s   słowa wpadają do dymka od najmniejszego do największego, co 0,2 s, i tłoczą się wokół środka;
+     4,55-4,85 s  największe słowo spada z bliska na środek; w chwili uderzenia (--hit) rozpycha inne na boki,
+                  dymek się wybrzusza, karta się trzęsie, a najmniejsze słowo wylatuje z dymka i ląduje z boku;
+     5,6 s        podpis przy najmniejszym słowie zapala się słowo po słowie; 6,0 s stopka.
+   KAMERA (k=1, warstwa .cam, ujęcie = shot(x, y, zoom, obrót)): najazd na pusty środek dymka, gdy wpada najmniejsze słowo,
+     powolny odjazd, gdy dymek się zapełnia, najazd przed uderzeniem, pościg za wylatującym słowem, chwila na podpisie,
+     odjazd z odbiciem do pełnego kadru w 7,0 s. Kadr końcowy stoi od 7,0 s. */
+      .card {
+        --bg: #0a0a0a;
+        --fg: #fff;
+        --acc: #d6ff2e;
+        --ink: #0a0a0a;
+        --muted: rgba(255, 255, 255, 0.56);
+        --line: rgba(255, 255, 255, 0.15);
+        --hit: 4.85s;
+        --cap: 5.6s;
+        --ft: 6s;
+        color: var(--fg);
+      }
+      .cam {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1080px;
+        height: 1920px;
+        transform-origin: 0 0;
+        will-change: transform;
+      }
+      .card.go {
+        animation: shake 0.34s linear var(--hit);
+      }
+      @keyframes shake {
+        0%,
+        100% {
+          translate: 0 0;
+          rotate: 0deg;
+        }
+        15% {
+          translate: -14px 8px;
+          rotate: -0.8deg;
+        }
+        35% {
+          translate: 12px -7px;
+          rotate: 0.7deg;
+        }
+        55% {
+          translate: -8px 4px;
+          rotate: -0.3deg;
+        }
+        75% {
+          translate: 4px -2px;
+        }
+      }
+
+      #sv {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1080px;
+        height: 1920px;
+        overflow: visible;
+      }
+      #sv text {
+        font-family: "Bricolage Grotesque", "Arial Black", Arial, sans-serif;
+        font-weight: 700;
+        letter-spacing: -0.012em;
+        white-space: pre;
+      }
+
+      /* DYMEK: wyskakuje z ogonka, w chwili uderzenia się wybrzusza */
+      .bub {
+        fill: var(--acc);
+      }
+      .go .bubp {
+        transform-box: view-box;
+        transform-origin: var(--tx) var(--ty);
+        animation: bpop 0.72s linear 0.15s both;
+      }
+      @keyframes bpop {
+        0% {
+          transform: scale(0.06) rotate(8deg);
+          animation-timing-function: cubic-bezier(0.3, 0.6, 0.4, 1);
+        }
+        55% {
+          transform: scale(1.04, 1.03) rotate(-0.8deg);
+        }
+        75% {
+          transform: scale(0.985, 0.99) rotate(0.3deg);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      .go .bub {
+        transform-box: fill-box;
+        transform-origin: 50% 50%;
+        animation: bulge 0.5s cubic-bezier(0.2, 0.8, 0.3, 1) var(--hit);
+      }
+      @keyframes bulge {
+        0% {
+          transform: none;
+        }
+        30% {
+          transform: scale(1.035, 1.022);
+        }
+        65% {
+          transform: scale(0.992, 0.996);
+        }
+        100% {
+          transform: none;
+        }
+      }
+
+      /* SŁOWA W DYMKU */
+      .wd text {
+        fill: var(--ink);
+      }
+      .wd.t2 text {
+        fill: var(--tone);
+      }
+      /* wpadanie z góry (z odbiciem), każde słowo o własnej porze --t */
+      .go .wf {
+        transform-box: fill-box;
+        transform-origin: 50% 100%;
+        animation: fall 0.62s linear var(--t) both;
+      }
+      @keyframes fall {
+        0% {
+          transform: translateY(-1500px) rotate(var(--r));
+          animation-timing-function: cubic-bezier(0.55, 0, 0.9, 0.5);
+        }
+        55% {
+          transform: translateY(0) scale(1.06, 0.9);
+          animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1);
+        }
+        72% {
+          transform: translateY(-22px) scale(0.98, 1.03);
+          animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.6);
+        }
+        86% {
+          transform: translateY(0) scale(1.01, 0.99);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      /* największe słowo spada z bliska jak pieczątka */
+      .go .wd.big .wf {
+        transform-origin: 50% 50%;
+        animation: slam 0.75s linear var(--t) both;
+      }
+      @keyframes slam {
+        0% {
+          opacity: 0;
+          transform: scale(3.2) rotate(-9deg);
+          animation-timing-function: cubic-bezier(0.6, 0, 1, 0.6);
+        }
+        40% {
+          opacity: 1;
+          transform: scale(0.9) rotate(2deg);
+          animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1);
+        }
+        62% {
+          transform: scale(1.05) rotate(-1deg);
+        }
+        82% {
+          transform: scale(0.99);
+        }
+        100% {
+          opacity: 1;
+          transform: none;
+        }
+      }
+      /* rozpychanie: do uderzenia słowa stoją ściśnięte wokół środka (--dx, --dy), potem odskakują na swoje miejsca */
+      .go .wp {
+        animation: push 0.62s linear var(--hit) both;
+      }
+      @keyframes push {
+        0% {
+          transform: translate(var(--dx), var(--dy));
+          animation-timing-function: cubic-bezier(0.1, 0.8, 0.3, 1);
+        }
+        50% {
+          transform: translate(calc(var(--dx) * -0.14), calc(var(--dy) * -0.14));
+          animation-timing-function: cubic-bezier(0.5, 0, 0.5, 1);
+        }
+        78% {
+          transform: translate(calc(var(--dx) * 0.04), calc(var(--dy) * 0.04));
+        }
+        100% {
+          transform: none;
+        }
+      }
+
+      /* NAJMNIEJSZE SŁOWO: wpada samo na środek, przy uderzeniu wylatuje z dymka i ląduje z boku */
+      .bk {
+        transform-box: fill-box;
+        transform-origin: 50% 50%;
+        transform: rotate(var(--tilt));
+      }
+      .bw text {
+        fill: var(--fg);
+      }
+      .go .bk {
+        animation: kick 0.86s linear var(--hit) both;
+      }
+      @keyframes kick {
+        0% {
+          transform: translate(var(--kx), var(--ky)) rotate(0deg);
+          animation-timing-function: cubic-bezier(0.2, 0.6, 0.5, 1);
+        }
+        34% {
+          transform: translate(calc(var(--kx) * 0.42), calc(var(--ky) - 70px))
+            rotate(-170deg);
+          animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6);
+        }
+        76% {
+          transform: translate(0, 0) scale(1.08, 0.9) rotate(calc(var(--tilt) - 360deg));
+          animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1);
+        }
+        88% {
+          transform: translate(0, -16px) rotate(calc(var(--tilt) - 360deg));
+        }
+        100% {
+          transform: rotate(calc(var(--tilt) - 360deg));
+        }
+      }
+      .go .bw text {
+        animation: tofg 0.08s linear calc(var(--hit) + 0.56s) both;
+      }
+      @keyframes tofg {
+        from {
+          fill: var(--ink);
+        }
+        to {
+          fill: var(--fg);
+        }
+      }
+      .go .bf {
+        transform-box: fill-box;
+        transform-origin: 50% 100%;
+        animation: bdrop 0.6s linear var(--t0) both;
+      }
+      @keyframes bdrop {
+        0% {
+          opacity: 0;
+          transform: translateY(-420px);
+          animation-timing-function: cubic-bezier(0.55, 0, 0.9, 0.5);
+        }
+        20% {
+          opacity: 1;
+        }
+        55% {
+          transform: translateY(0) scale(1.1, 0.86);
+          animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1);
+        }
+        74% {
+          transform: translateY(-18px) scale(0.97, 1.04);
+        }
+        100% {
+          opacity: 1;
+          transform: none;
+        }
+      }
+
+      /* PODPIS przy najmniejszym słowie */
+      .cap {
+        position: absolute;
+        font-size: 38px;
+        line-height: 1.2;
+        font-weight: 600;
+        color: var(--fg);
+        white-space: nowrap;
+      }
+      .go .cap .w {
+        display: inline-block;
+        animation: cw 0.36s cubic-bezier(0.2, 0.8, 0.2, 1)
+          calc(var(--cap) + var(--i) * 0.07s) both;
+      }
+      @keyframes cw {
+        from {
+          opacity: 0;
+          transform: translateY(16px);
+        }
+      }
+      .foot span:last-child {
+        color: var(--fg);
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <div
+        class="card"
+        id="card"
+        title="Kliknij albo naciśnij R, żeby odtworzyć animację od początku"
+      >
+        <div class="cam" id="cam">
+          <i class="ln v" style="left: 48px"></i
+          ><i class="ln v" style="left: 1031px"></i>
+          <i class="ln h" style="top: 126px"></i
+          ><i class="ln h" style="top: 1806px"></i>
+
+          <div class="top in" style="--d: 0.05s">
+            <b class="h"><i data-mark></i>AI Wrapped</b><span id="year"></span>
+          </div>
+
+          <svg id="sv" viewBox="0 0 1080 1920" aria-hidden="true">
+            <defs>
+              <clipPath id="clip"><path id="clipP" /></clipPath>
+            </defs>
+            <g class="bubp"><path class="bub" id="bub" /></g>
+            <g id="words" clip-path="url(#clip)"></g>
+            <g id="brawo"></g>
+          </svg>
+
+          <div class="cap" id="cap"></div>
+
+          <div class="foot in" style="--d: var(--ft)">
+            <span id="user"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      (() => {
+        const $ = (id) => document.getElementById(id);
+        const q = new URLSearchParams(location.search),
+          card = $("card"),
+          cam = $("cam");
+        const D = window.DANE || {},
+          PW = D.powiedzonka || {};
+        const SVGNS = "http://www.w3.org/2000/svg";
+        const esc = (s) =>
+          String(s == null ? "" : s).replace(
+            /[&<>"]/g,
+            (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
+          );
+
+        // Zestawy kolorów: 1-4 ciemne (czarne tło i neon), 5-6 jaskrawe (neonowe tło i czarny dymek). Domyślnie 5.
+        const NEON = {
+          1: "#D6FF2E",
+          2: "#FF4FA3",
+          3: "#FF6A2B",
+          4: "#3FE0FF",
+          5: "#FFD60A",
+          6: "#FF5FA8",
+        };
+        const p = NEON[+q.get("p")] ? +q.get("p") : 5,
+          neon = NEON[p];
+        const vars =
+          p >= 5
+            ? {
+                bg: neon,
+                fg: "#0A0A0A",
+                acc: "#0A0A0A",
+                ink: neon,
+                muted: "rgba(0,0,0,.75)",
+                line: "rgba(0,0,0,.22)",
+              }
+            : { acc: neon };
+        for (const k in vars) card.style.setProperty("--" + k, vars[k]);
+        // drugi odcień słów w dymku: kolor słów przyciemniony w stronę dymku
+        card.style.setProperty(
+          "--tone",
+          "color-mix(in srgb, var(--ink) 64%, var(--acc))",
+        );
+        const K = q.has("k") ? +q.get("k") || 0 : 1;
+
+        const nbsp = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, "\u00a0");
+        const NB = "\u00a0";
+
+        // SŁOWA: zwroty i przekleństwa razem, bez powtórek, co najmniej 10 wystąpień, malejąco
+        const seen = new Map();
+        [...(PW.zwroty || []), ...(PW.przeklenstwa || [])].forEach((z, i) => {
+          if (!z || !z.tekst) return;
+          const n = +z.liczba || 0;
+          const o = seen.get(z.tekst);
+          if (!o || n > o.n) seen.set(z.tekst, { t: String(z.tekst), n, i });
+        });
+        let all = [...seen.values()]
+          .filter((w) => w.n >= 10)
+          .sort((a, b) => b.n - a.n || a.i - b.i);
+        // w dymku najwyżej 14 największych; najmniejsze z listy stoi z boku (razem najwyżej 15)
+        const small = all.length > 1 ? all[all.length - 1] : null;
+        const cloud = (small ? all.slice(0, -1) : all).slice(0, 14);
+
+        $("year").textContent = "#" + (D.rok || "");
+        $("user").textContent = D.uzytkownik || "";
+
+        // PODPIS: „tylko 12 razy przez cały rok” (liczba z danych), liczba sklejona ze słowem, dwa ostatnie słowa razem
+        const razy = (n) => (n === 1 ? "raz" : "razy");
+        if (small) {
+          const txt =
+            "tylko " + nbsp(small.n) + NB + razy(small.n) + " przez cały" + NB + "rok";
+          $("cap").innerHTML = txt
+            .split(" ")
+            .map((w, i) => '<span class="w" style="--i:' + i + '">' + esc(w) + "</span>")
+            .join(" ");
+        }
+
+        // DYMEK CZATU: zaokrąglony prostokąt z ogonkiem w prawym dolnym rogu (wiadomość od Ciebie)
+        const B = { x0: 72, y0: 168, x1: 1008, y1: 1540, r: 64 };
+        const TIP = { x: B.x1 + 16, y: B.y1 + 62 };
+        const bubD =
+          `M${B.x0 + B.r},${B.y0} H${B.x1 - B.r} Q${B.x1},${B.y0} ${B.x1},${B.y0 + B.r}` +
+          ` V${B.y1 - 96} C${B.x1},${B.y1 - 30} ${B.x1 + 4},${B.y1 + 30} ${TIP.x},${TIP.y}` +
+          ` C${B.x1 - 34},${B.y1 + 58} ${B.x1 - 78},${B.y1 + 26} ${B.x1 - 112},${B.y1}` +
+          ` H${B.x0 + B.r} Q${B.x0},${B.y1} ${B.x0},${B.y1 - B.r} V${B.y0 + B.r} Q${B.x0},${B.y0} ${B.x0 + B.r},${B.y0} Z`;
+        $("bub").setAttribute("d", bubD);
+        $("clipP").setAttribute("d", bubD);
+        card.style.setProperty("--tx", TIP.x + "px");
+        card.style.setProperty("--ty", TIP.y + "px");
+        // pole na słowa wewnątrz dymku
+        const PAD = 46;
+        const R = { x0: B.x0 + PAD, y0: B.y0 + PAD, x1: B.x1 - PAD, y1: B.y1 - PAD };
+        R.cx = (R.x0 + R.x1) / 2;
+        R.cy = (R.y0 + R.y1) / 2;
+
+        // OŚ CZASU: słowa wpadają od najmniejszego, co 0,2 s; największe spada na końcu, uderzenie = --hit
+        const T0 = 0.9, // najmniejsze słowo na środku
+          TW = 1.35, // pierwsze słowo w dymku
+          DT = 0.2;
+        const rest = cloud.length - 1; // słowa w dymku poza największym
+        const tBig = Math.max(TW, TW + (rest - 1) * DT + 0.8);
+        const HIT = tBig + 0.3;
+        card.style.setProperty("--hit", HIT.toFixed(2) + "s");
+        card.style.setProperty("--cap", (HIT + 0.75).toFixed(2) + "s");
+        card.style.setProperty("--ft", (HIT + 1.15).toFixed(2) + "s");
+
+        // ELEMENTY SVG: <g położenie> <g.wp rozpychanie> <g.wf wpadanie> <text>
+        const mk = (tag, attrs, parent) => {
+          const e = document.createElementNS(SVGNS, tag);
+          for (const k in attrs) e.setAttribute(k, attrs[k]);
+          if (parent) parent.appendChild(e);
+          return e;
+        };
+        const G = $("words");
+        const W = cloud.map((w, i) => {
+          const pos = mk("g", {}, G);
+          pos.setAttribute("class", "wd" + (i === 0 ? " big" : i % 2 === 0 ? " t2" : ""));
+          const wp = mk("g", { class: "wp" }, pos);
+          const wf = mk("g", { class: "wf" }, wp);
+          const tx = mk("text", {}, wf);
+          tx.textContent = w.t;
+          // od najmniejszego do największego: najmniejsze w dymku wpada pierwsze
+          const order = i === 0 ? null : cloud.length - 1 - i;
+          const t = i === 0 ? tBig : TW + order * DT;
+          wf.style.setProperty("--t", t.toFixed(2) + "s");
+          wf.style.setProperty("--r", (((i * 37) % 17) - 8) + "deg");
+          return { w, pos, wp, wf, tx, size: 0, box: null };
+        });
+        // największe słowo rysowane na wierzchu, żeby przy upadku przykryło resztę
+        if (W[0]) G.appendChild(W[0].pos);
+        let SM = null;
+        if (small) {
+          const pos = mk("g", { class: "bw" }, $("brawo"));
+          const bk = mk("g", { class: "bk" }, pos);
+          const bf = mk("g", { class: "bf" }, bk);
+          const tx = mk("text", {}, bf);
+          tx.textContent = small.t;
+          bf.style.setProperty("--t0", T0 + "s");
+          bk.style.setProperty("--tilt", "-7deg");
+          SM = { w: small, pos, bk, bf, tx, size: 0 };
+        }
+
+        // POMIAR: obrys liter z canvas (ta sama czcionka i rozstrzelenie co w SVG; zgodność długości sprawdzona 1:1)
+        const cv = document.createElement("canvas").getContext("2d");
+        const MC = new Map();
+        function ink(it, size) {
+          const key = it.w.t + "|" + size;
+          if (MC.has(key)) return MC.get(key);
+          cv.font = '700 ' + size + 'px "Bricolage Grotesque", "Arial Black", Arial, sans-serif';
+          try {
+            cv.letterSpacing = -0.012 * size + "px";
+          } catch (e) {}
+          const m = cv.measureText(it.w.t);
+          const l = m.actualBoundingBoxLeft || 0,
+            r = m.actualBoundingBoxRight || m.width;
+          const a = m.actualBoundingBoxAscent || size * 0.72,
+            d = m.actualBoundingBoxDescent || 0;
+          // szerokość spacji w tym rozmiarze: najmniejszy odstęp między słowami stojącymi w jednej linii
+          const sp = cv.measureText(" ").width || size * 0.25;
+          const res = { l, r, a, d, w: l + r, h: a + d, sp };
+          MC.set(key, res);
+          return res;
+        }
+
+        // UKŁAD CHMURY: spirala od środka, pierwsze wolne miejsce, odstęp GAP; skala dobrana tak, żeby wypełnić dymek.
+        // Słowa obok siebie w linii dzielą co najmniej szerokość spacji mniejszego z dwóch rozmiarów, żeby się nie zlewały.
+        const GAP = 12;
+        const hit2 = (a, b, g) => {
+          const gx = Math.max(g, Math.min(a.sp || 0, b.sp || 0));
+          return a.x0 < b.x1 + gx && b.x0 < a.x1 + gx && a.y0 < b.y1 + g && b.y0 < a.y1 + g;
+        };
+        const inR = (b) => b.x0 >= R.x0 && b.x1 <= R.x1 && b.y0 >= R.y0 && b.y1 <= R.y1;
+        const boxAt = (m, cx, cy) => ({
+          x0: cx - m.w / 2,
+          x1: cx + m.w / 2,
+          y0: cy - m.h / 2,
+          y1: cy + m.h / 2,
+          sp: m.sp,
+        });
+        const AY = (R.y1 - R.y0) / (R.x1 - R.x0);
+        // kilka odmian spirali (spłaszczenie, kąt startu); wygrywa ta, która mieści największe słowa
+        const VAR = [];
+        for (const m of [1, 0.7, 1.4]) for (const ph of [0, 1.5708, 3.1416, 4.7124]) VAR.push({ m, ph });
+        function place(scale, v) {
+          const placed = [];
+          for (const it of W) {
+            const size = Math.max(40, Math.round(scale * Math.sqrt(it.w.n)));
+            const m = ink(it, size);
+            let ok = null;
+            for (let th = 0; th < 400; th += 0.045) {
+              const rr = 3.2 * th;
+              const cx = R.cx + rr * Math.cos(th + v.ph),
+                cy = R.cy + rr * Math.sin(th + v.ph) * AY * v.m;
+              if (rr > 1400) break;
+              const b = boxAt(m, cx, cy);
+              if (!inR(b)) continue;
+              if (placed.some((o) => hit2(o.b, b, GAP))) continue;
+              ok = { cx, cy, b };
+              break;
+            }
+            if (!ok) return null;
+            placed.push({ it, size, m, ...ok });
+          }
+          return placed;
+        }
+        let LAY = null;
+        function layout() {
+          if (!W.length) return;
+          MC.clear();
+          // największa skala, przy której wszystkie słowa mieszczą się w dymku, dla każdej odmiany spirali
+          const HI = 300 / Math.sqrt(cloud[0].n);
+          let best = null,
+            bestS = 0;
+          for (const v of VAR) {
+            if (best && !place(bestS * 1.01, v)) continue;
+            let lo = best ? bestS : 0.2,
+              hi = HI,
+              got = null;
+            for (let k = 0; k < 12; k++) {
+              const mid = (lo + hi) / 2;
+              const r = place(mid, v);
+              if (r) {
+                got = r;
+                lo = mid;
+              } else hi = mid;
+            }
+            if (got && lo > bestS) {
+              best = got;
+              bestS = lo;
+            }
+          }
+          if (!best) best = place(0.2, VAR[0]) || [];
+          // chmura na środku dymka
+          let bx0 = 1e9,
+            bx1 = -1e9,
+            by0 = 1e9,
+            by1 = -1e9;
+          best.forEach((o) => {
+            bx0 = Math.min(bx0, o.b.x0);
+            bx1 = Math.max(bx1, o.b.x1);
+            by0 = Math.min(by0, o.b.y0);
+            by1 = Math.max(by1, o.b.y1);
+          });
+          const sx = R.cx - (bx0 + bx1) / 2,
+            sy = R.cy - (by0 + by1) / 2;
+          best.forEach((o) => {
+            o.cx += sx;
+            o.cy += sy;
+            o.b = boxAt(o.m, o.cx, o.cy);
+            o.it.tx.setAttribute("font-size", o.size);
+            // tekst tak, żeby środek obrysu liter wypadł w (cx, cy)
+            o.it.tx.setAttribute("x", (-o.m.w / 2 + o.m.l).toFixed(1));
+            o.it.tx.setAttribute("y", (-o.m.h / 2 + o.m.a).toFixed(1));
+            o.it.pos.setAttribute("transform", `translate(${o.cx.toFixed(1)} ${o.cy.toFixed(1)})`);
+          });
+          const H = best[0] ? { x: best[0].cx, y: best[0].cy } : { x: R.cx, y: R.cy };
+
+          // NAJMNIEJSZE SŁOWO: mniejsze od każdego w dymku, z boku pod dymkiem, z podpisem
+          let SB = null;
+          if (SM) {
+            const minIn = Math.min(...best.map((o) => o.size));
+            const size = Math.max(40, Math.min(58, Math.round(minIn * 0.8)));
+            const m = ink(SM, size);
+            SM.tx.setAttribute("font-size", size);
+            SM.tx.setAttribute("x", (-m.w / 2 + m.l).toFixed(1));
+            SM.tx.setAttribute("y", (-m.h / 2 + m.a).toFixed(1));
+            const cap = $("cap");
+            const capH = cap.offsetHeight || 46;
+            const blockH = m.h + 22 + capH;
+            const top = Math.round((B.y1 + 40 + 1806) / 2 - blockH / 2);
+            const F = { x: 104 + m.w / 2, y: top + m.h / 2 };
+            SM.pos.setAttribute("transform", `translate(${F.x.toFixed(1)} ${F.y.toFixed(1)})`);
+            cap.style.left = "104px";
+            cap.style.top = top + m.h + 22 + "px";
+            SM.bk.style.setProperty("--kx", (H.x - F.x).toFixed(1) + "px");
+            SM.bk.style.setProperty("--ky", (H.y - F.y).toFixed(1) + "px");
+            // zapas wokół najmniejszego słowa na odbicie wpadających słów (do 22 px w górę)
+            const b0 = boxAt(m, H.x, H.y);
+            SB = { F, m, box: { x0: b0.x0 - 10, x1: b0.x1 + 10, y0: b0.y0 - 26, y1: b0.y1 + 26, sp: m.sp } };
+          }
+
+          // ŚCIŚNIĘCIE przed uderzeniem: słowa (bez największego) przysuwają się do środka, aż oprą się o siebie
+          // albo o najmniejsze słowo stojące na środku
+          // Słowo, które nie znajdzie miejsca, zostaje na swoim i przy kolejnym przebiegu jest przeszkodą od początku.
+          const order = best
+            .slice(1)
+            .map((o) => ({ o, d: Math.hypot(o.cx - H.x, o.cy - H.y) }))
+            .sort((a, b) => a.d - b.d)
+            .map((e) => e.o);
+          const stay = new Set();
+          let picks = null;
+          for (let pass = 0; pass < order.length + 1 && !picks; pass++) {
+            const hud = [];
+            if (SB) hud.push(SB.box);
+            order.forEach((o) => stay.has(o) && hud.push(o.b));
+            const cur = new Map();
+            let stuck = null;
+            for (const o of order) {
+              if (stay.has(o)) {
+                cur.set(o, { x: o.cx, y: o.cy });
+                continue;
+              }
+              let pick = null;
+              // najdalej do środka; gdy miejsce zajął sąsiad, słowo cofa się trochę na zewnątrz
+              for (let t = 0.96; t > -1.5; t -= 0.04) {
+                const x = o.cx + (H.x - o.cx) * t,
+                  y = o.cy + (H.y - o.cy) * t;
+                const b = boxAt(o.m, x, y);
+                if (inR(b) && !hud.some((h) => hit2(h, b, 6))) {
+                  pick = { x, y, b };
+                  break;
+                }
+              }
+              if (!pick) {
+                stuck = o;
+                break;
+              }
+              hud.push(pick.b);
+              cur.set(o, pick);
+            }
+            if (stuck) stay.add(stuck);
+            else picks = cur;
+          }
+          order.forEach((o) => {
+            const pk = (picks && picks.get(o)) || { x: o.cx, y: o.cy };
+            o.it.wp.style.setProperty("--dx", (pk.x - o.cx).toFixed(1) + "px");
+            o.it.wp.style.setProperty("--dy", (pk.y - o.cy).toFixed(1) + "px");
+          });
+          if (best[0]) {
+            best[0].it.wp.style.setProperty("--dx", "0px");
+            best[0].it.wp.style.setProperty("--dy", "0px");
+          }
+          LAY = { H, F: SB ? SB.F : { x: 300, y: 1640 }, best };
+        }
+        // Układ liczy się na wczytanych czcionkach: od razu, jeśli już są, przy starcie animacji, jeśli wtedy już są,
+        // a najpóźniej po ich wczytaniu (gdyby animacja zdążyła ruszyć na zastępczej czcionce, rusza od nowa).
+        let laid = false;
+        const fontsOK = () =>
+          !document.fonts || document.fonts.check('700 100px "Bricolage Grotesque"');
+        const relayout = () => {
+          laid = fontsOK();
+          layout();
+        };
+        relayout();
+        card.addEventListener("play", () => {
+          if (!laid && fontsOK()) relayout();
+        });
+        const FL = document.fonts
+          ? Promise.all([
+              document.fonts.load('700 100px "Bricolage Grotesque"', "aężźćńółś*@"),
+              document.fonts.load("600 38px Figtree"),
+            ]).catch(() => {})
+          : Promise.resolve();
+        FL.then(() => {
+          if (laid) return;
+          relayout();
+          if (card.classList.contains("go")) card.click();
+        });
+        window.__layout = layout;
+        window.__lay = () => LAY;
+
+        /* KAMERA. shot(x, y, zoom, obrót) ustawia kamerę tak, żeby punkt (x, y) karty był na środku kadru. */
+        if (K !== 1) return;
+        const shot = (x, y, z, r = 0) => {
+          const cx = Math.max(540 / z, Math.min(1080 - 540 / z, x)),
+            cy = Math.max(960 / z, Math.min(1920 - 960 / z, y));
+          return `translate(540px,960px) rotate(${r}deg) scale(${z}) translate(${-cx}px,${-cy}px)`;
+        };
+        const FULL = shot(540, 960, 1, 0);
+        const EO = "cubic-bezier(.2,.8,.2,1)",
+          IO = "cubic-bezier(.6,0,.4,1)",
+          BACK = "cubic-bezier(.3,1.4,.5,1)",
+          LIN = "linear";
+        let running = [];
+        function path() {
+          const L = LAY || { H: { x: 540, y: 815 }, F: { x: 300, y: 1640 } };
+          const H = L.H,
+            F = L.F;
+          const capX = F.x + 170,
+            capY = F.y + 30;
+          return [
+            [0, shot(540, 860, 1.1, -1.5), EO],
+            [0.85, shot(H.x, H.y, 1.75, -2.5), LIN],
+            [1.45, shot(H.x, H.y, 1.68, -1.8), IO],
+            [HIT - 0.75, shot(540, 860, 1.06, 0.6), IO],
+            [HIT - 0.05, shot(H.x, H.y, 1.22, 0), LIN],
+            [HIT + 0.3, shot((H.x + F.x) / 2, (H.y + F.y) / 2, 1.12, -1.5), EO],
+            [HIT + 0.85, shot(capX, capY, 1.42, -2.5), LIN],
+            [HIT + 1.55, shot(capX + 10, capY, 1.38, -2), BACK],
+            [HIT + 2.15, FULL, LIN],
+          ];
+        }
+        card.addEventListener("play", () => {
+          running.forEach((r) => r.cancel());
+          running = [];
+          const pth = path();
+          const total = pth[pth.length - 1][0];
+          running.push(
+            cam.animate(
+              pth.map(([t, tr, e]) => ({ transform: tr, offset: t / total, easing: e })),
+              { duration: total * 1000, fill: "both" },
+            ),
+          );
+        });
+      })();
+    </script>
+    <script src="base.js"></script>
+  </body>
+</html>

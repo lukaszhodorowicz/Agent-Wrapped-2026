@@ -1,0 +1,63 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  testy:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.9", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Compile every script
+        run: |
+          for f in bin/*.py serwer/*.py; do python -m py_compile "$f"; done
+
+      - name: Doctests
+        run: |
+          python -m doctest bin/zloz_karty.py
+          python -m doctest bin/zbierz_dane.py
+          python -m doctest bin/porownaj.py
+          python -m doctest serwer/porownanie.py
+
+      - name: Collect data on an empty home directory
+        run: |
+          mkdir -p "$RUNNER_TEMP/pusty"
+          python bin/zbierz_dane.py --rok 2026 --dom "$RUNNER_TEMP/pusty" --wyjscie "$RUNNER_TEMP/d.json"
+
+      - name: Build the cards data from the example input
+        run: |
+          python bin/zloz_karty.py --dane przyklady/dane-przyklad.json --plec k --uzytkownik @ania.pisze \
+            --wybor tokeny=7,udzial=4,naglowek=1,seria=1,okladka=1,polecenia=2,powiedzonka=1,rodzaj_naglowek=1,typ_naglowek=1 \
+            --wyjscie "$RUNNER_TEMP/dane.js"
+          test -s "$RUNNER_TEMP/dane.js"
+
+      - name: Animal signs file is up to date
+        run: |
+          python bin/znaki_js.py --wyjscie "$RUNNER_TEMP/znaki.js"
+          cmp "$RUNNER_TEMP/znaki.js" karty/znaki.js
+
+      - name: Comparison server accepts a report
+        run: |
+          python serwer/porownanie.py --host 127.0.0.1 --port 18913 --baza "$RUNNER_TEMP/porownanie.db" --limit 1000 &
+          SERWER=$!
+          kod=$(curl -s -o "$RUNNER_TEMP/odpowiedz.json" -w '%{http_code}' --retry 10 --retry-connrefused --retry-delay 1 \
+            -H 'Content-Type: application/json' \
+            -d '{"instalacja":"00000000000000000000000000000001","rok":2026,"tokeny":5000000}' \
+            http://127.0.0.1:18913/zglos)
+          kill "$SERWER"
+          cat "$RUNNER_TEMP/odpowiedz.json"
+          test "$kod" = "200"

@@ -1,0 +1,1346 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AI Wrapped: karta postaci</title>
+    <script>
+      (function () {
+        var d = new URLSearchParams(location.search).get("d");
+        document.write('<script src="' + (d ? "dane-" + d : "dane") + '.js"><\/script>');
+      })();
+    </script>
+    <script src="znaki.js"></script>
+    <link rel="stylesheet" href="fonts.css" />
+    <link rel="stylesheet" href="base.css" />
+    <style>
+      /* KARTA KOŃCOWA serii „limonka z pazurem”: karta postaci z gry RPG, zbiera liczby z poprzednich kart.
+   Szkielet z karty Typ (typ.html): pasek serii, siatka linii, kamera, stopka z nazwą użytkownika, odznaka zwierzęcia.
+   Teksty zatwierdzone przez autora (dosłownie): nagłówek „Poziom <rok> zaliczony. Ładuje się <rok+1>. Jaki będzie?”
+   i nazwy statystyk. Wartości wyłącznie z window.DANE:
+     Klasa          DANE.typ.zwierze (+ znak zwierzęcia, jak na karcie Typ)
+     Mana           DANE.tokeny.slownie + „tokenów” (poniżej tysiąca odmiana: 1 token, 2 tokeny, 5 tokenów)
+     Wytrzymałość   DANE.kalendarz.passa.dni + „dni z rzędu” (1 dzień)
+     Szybkość       DANE.polecenia_dziennie.slownie (liczba z gotową formą) + „dziennie”
+     Specjalizacja  DANE.teksty.rodzaj_pracy.tytul (DANE.rodzaj_pracy.kategorie[0].procent% <jednostka>)
+     Charyzma       DANE.powiedzonka.przeklenstwa[0] „tekst ×liczba”, przy pustej liście zwroty[0]
+     Ranking        tylko gdy istnieje DANE.porownanie: DANE.porownanie.tekst
+     Talent         tylko gdy istnieje DANE.atrybut (D-2026-12-19-68), ostatni wiersz: mała ikona atrybutu (ten sam plik
+                    SVG co znak na rogu, własne kolory, wysokość ok. linii wartości) i DANE.atrybut.nazwa
+   Znak zwierzęcia (D-2026-12-19-63): karty/znaki/<DANE.typ.znak>.svg (bez pola znak: DANE.typ.plik bez „-a”/„-b”)
+   wstawiony w kod strony w kolorze akcentu, z sylwetką w kolorze tła pod spodem (promienie nie prześwitują przez dziury).
+   Znaki SVG są wbudowane w karty/znaki.js (generuje bin/znaki_js.py), więc karta działa też otwarta prosto z dysku (file://).
+   Bez znaku (znak "" albo nie ma go w znaki.js ani w pliku) karta pokazuje tylko tekst, bez znaku.
+   Znak atrybutu: tylko gdy istnieje DANE.atrybut.plik (znaki/atrybuty/<plik>.svg), wczytany tak jak znak zwierzęcia
+   (SVG wstawiony w kod strony), ale ze swoimi kolorami z pliku (plik jednokolorowy ma fill="currentColor", czyli kolor
+   akcentu; plik wielokolorowy zachowuje gradienty: id w <defs> i odwołania url(#...) dostają przedrostek, żeby nie
+   zderzyły się z innymi SVG na stronie). Ok. 0,36 wielkości znaku zwierzęcia, w prawym dolnym rogu znaku zwierzęcia,
+   nachodzi na niego (AB_NACHOD = 1/3 swojej wielkości), bez podkładki; pod spodem pikselowy cień: kopia kształtu
+   w ciemnym kolorze (--sh) przesunięta o jedną kratkę znaku atrybutu w prawo i w dół, ostre krawędzie, bez rozmycia.
+   Siedzi w .fl, więc pływa i pulsuje razem ze znakiem zwierzęcia. Bez pola nie ma żadnego elementu.
+
+   Adres:
+     ?p=1..6  zestaw kolorów (domyślnie 2: róż na czerni, jak karta Typ; 5-6 jaskrawe odwrócone),
+     ?k=0..2  prowadzenie kamery (domyślnie 1),
+     ?d=nazwa plik danych dane-<nazwa>.js (maly = Jeż, bez przekleństw),
+     ?static  gotowy kadr bez animacji.
+
+   ANIMACJA (7 statystyk z Talentem; każdy dodatkowy wiersz przesuwa wszystko od paska ładowania o 0,6 s):
+     0-0,66 s   nagłówek stoi od pierwszej klatki, zakreślenie przejeżdża przez „Poziom 2026 zaliczony.”
+                (pierwsza klatka bez zakreślenia; pudełko równo z kolumną 72-1008);
+     0,25-1,1 s odznaka spada zza paska ładowania (warstwa odznaki przycięta na jego dolnej krawędzi), ugina się,
+                odbija; przy uderzeniu (0,63 s) błysk, piksele, promienie, kadr się trzęsie;
+     1,38 s     wszystkie linie wierszy i przygaszone nazwy statystyk (0,35);
+     1,4-5,9 s  wartości ładują się po kolei co 0,6 s: pasek przebiega po linii wiersza, nazwa się rozjaśnia,
+                licznik liczy od zera do wyniku (ucinany w dół, nigdy wyżej) i słowo obok zmienia formę razem z liczbą,
+                na końcu wartość się „zatrzaskuje”, a promienie i odznaka pulsują (ok. 2%, przy ostatniej mocniej);
+     5,86 s     przy zatrzaśnięciu wiersza Talent znak atrybutu leci z ikony w wierszu do rogu znaku zwierzęcia
+                (0,6 s, odbijający easing; ikona w wierszu zostaje), przy lądowaniu mały wybuch pikseli (skala ok. 0,3);
+                bez wiersza Talent znak wskakuje po ostatniej statystyce;
+     6,7-8,0 s  pasek ładowania pod nagłówkiem wypełnia się kratka po kratce; ostatnia kratka mruga do końca;
+     8,2 s      odjazd kamery do pełnego kadru, stopka 0,5 s później; pełny kadr stoi do końca (15 s).
+   KAMERA (warstwa .cam):
+     k=1 (domyślne): nagłówek w zbliżeniu 1,1; przy uderzeniu cięcie bez obrotu na odznakę na środku kadru (zoom do 1,05,
+         nagłówek w całości w kadrze), po 0,55 s wygładzone przejście 0,18 s do kadru od górnej krawędzi z całym
+         tekstem (zoom ok. 1,05) bez obrotu podczas ładowania, 8,2-8,9 s odjazd z odbiciem do pełnego kadru.
+     k=2: pełny kadr, cięcie na odznakę przy uderzeniu, krótkie dociśnięcia przy zatrzaśnięciu każdej statystyki,
+         najazd na cały tekst przy pasku, odjazd do pełnego kadru (wszystko bez obrotu).
+     k=0 bez kamery. W każdym kadrze widoczny tekst mieści się w całości. */
+      .card {
+        --bg: #0a0a0a;
+        --fg: #fff;
+        --acc: #ff4fa3;
+        --ink: #0a0a0a;
+        --muted: rgba(255, 255, 255, 0.7);
+        --line: rgba(255, 255, 255, 0.15);
+        --ray: var(--acc);
+        --rayo: 0.3;
+        --sh: rgba(0, 0, 0, 0.6);
+        --ga: 5.86s;
+        --gal: 6.46s;
+        --gb: 0.25s;
+        --gl: 0.63s;
+        --gn: 1.38s;
+        --gz: 6.7s;
+        --gf: 8.2s;
+        --bs: 560px;
+        color: var(--fg);
+      }
+      .cam {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1080px;
+        height: 1920px;
+        transform-origin: 0 0;
+        will-change: transform;
+      }
+      .go .cam {
+        animation: shake 0.32s linear calc(var(--gl) + 0.02s);
+      }
+      @keyframes shake {
+        0%,
+        100% {
+          translate: 0 0;
+          rotate: 0deg;
+        }
+        15% {
+          translate: -12px 9px;
+          rotate: -0.6deg;
+        }
+        35% {
+          translate: 10px -7px;
+          rotate: 0.5deg;
+        }
+        55% {
+          translate: -7px 4px;
+          rotate: -0.3deg;
+        }
+        75% {
+          translate: 4px -2px;
+        }
+      }
+      .top {
+        z-index: 4;
+      }
+
+      /* NAGŁÓWEK: pierwsze zdanie zakreślone, dwa następne pod nim, pod spodem pasek ładowania */
+      .hd {
+        position: absolute;
+        left: 72px;
+        right: 72px;
+        top: 168px;
+        z-index: 3;
+      }
+      .l1 {
+        position: relative;
+        font-size: 86px;
+        line-height: 1.22;
+        white-space: nowrap;
+      }
+      .l1t {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+      }
+      /* pudełko zakreślenia równo z kolumną 72-1008: bez ujemnego marginesu, szerokość dopasowana w layout() */
+      .hl,
+      .hl0 {
+        padding: 0.02em 0.14em;
+        margin: 0;
+        border-radius: 0.14em;
+        -webkit-box-decoration-break: clone;
+        box-decoration-break: clone;
+      }
+      .hl0 {
+        color: var(--fg);
+      }
+      .hl {
+        color: var(--ink);
+        background: var(--acc);
+      }
+      .go .l1t {
+        animation: wipe 0.6s cubic-bezier(0.6, 0, 0.3, 1) 0.06s both;
+      }
+      @keyframes wipe {
+        /* start z pustego pudełka (prawa krawędź na lewo od zakreślenia): pierwsza klatka bez różowego słupka */
+        from {
+          clip-path: inset(-12px calc(100% + 12px) -12px -12px);
+        }
+        to {
+          clip-path: inset(-12px calc(100% - var(--hw, 100%)) -12px -12px);
+        }
+      }
+      .l2 {
+        margin-top: 56px;
+        font-size: 58px;
+        line-height: 1.12;
+        text-wrap: balance;
+      }
+      .l2 .y {
+        color: var(--acc);
+      }
+      /* pasek ładowania: kratki bez obwódek, puste w kolorze siatki, pełne w kolorze karty */
+      .bar {
+        display: flex;
+        gap: 8px;
+        height: 26px;
+        margin-top: 50px;
+      }
+      .bar i {
+        flex: 1;
+        background: var(--line);
+        border-radius: 3px;
+        position: relative;
+        overflow: hidden;
+      }
+      .bar i::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: var(--acc);
+        opacity: 0;
+      }
+      .bar i.f::after {
+        opacity: 1;
+      }
+      .bar i.z::after {
+        opacity: 0.4;
+      }
+      .go .bar i::after {
+        animation: seg 0.12s steps(1, end) calc(var(--gz) + var(--j) * 0.06s) both;
+      }
+      @keyframes seg {
+        from {
+          opacity: 0;
+          filter: brightness(1.8);
+        }
+        to {
+          opacity: 1;
+        }
+      }
+      .go .bar i.z::after {
+        animation:
+          seg 0.12s steps(1, end) calc(var(--gz) + var(--j) * 0.06s) both,
+          blink 0.9s steps(2, jump-none) calc(var(--gz) + var(--j) * 0.06s + 0.12s) infinite;
+      }
+      @keyframes blink {
+        0% {
+          opacity: 1;
+        }
+        100% {
+          opacity: 0.2;
+        }
+      }
+
+      /* ODZNAKA: strefa między nagłówkiem a statystykami, rozmiar liczony w layout() */
+      .bz {
+        position: absolute;
+        left: 0;
+        width: 1080px;
+        z-index: 2;
+      }
+      .bcl {
+        position: absolute;
+        inset: 0;
+      }
+      .bd,
+      .rays,
+      .flash {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: var(--bs);
+        height: var(--bs);
+        margin: calc(var(--bs) / -2) 0 0 calc(var(--bs) / -2);
+      }
+      .rays {
+        width: calc(var(--bs) * 1.5);
+        height: calc(var(--bs) * 1.5);
+        margin: calc(var(--bs) * -0.75) 0 0 calc(var(--bs) * -0.75);
+        border-radius: 50%;
+        background: repeating-conic-gradient(var(--ray) 0deg 6deg, transparent 6deg 20deg);
+        -webkit-mask-image: radial-gradient(closest-side, #000 45%, transparent 100%);
+        mask-image: radial-gradient(closest-side, #000 45%, transparent 100%);
+        opacity: var(--rayo);
+      }
+      .go .rays {
+        animation:
+          rayin 1.3s cubic-bezier(0.15, 0.85, 0.25, 1) var(--gl) both,
+          spin 40s linear var(--gl) infinite;
+      }
+      @keyframes rayin {
+        0% {
+          opacity: 0;
+          scale: 0.6;
+        }
+        25% {
+          opacity: calc(var(--rayo) * 2.6);
+        }
+        100% {
+          opacity: var(--rayo);
+          scale: 1;
+        }
+      }
+      @keyframes spin {
+        from {
+          rotate: -60deg;
+        }
+        to {
+          rotate: 300deg;
+        }
+      }
+      .flash {
+        border-radius: 50%;
+        background: radial-gradient(closest-side, #fff 0%, rgba(255, 255, 255, 0.85) 35%, transparent 100%);
+        opacity: 0;
+        pointer-events: none;
+        z-index: 3;
+      }
+      .go .flash {
+        animation: flash 0.42s ease-out var(--gl) both;
+      }
+      @keyframes flash {
+        0% {
+          opacity: 0;
+          transform: scale(0.3);
+        }
+        12% {
+          opacity: 0.8;
+          transform: scale(0.75);
+        }
+        100% {
+          opacity: 0;
+          transform: scale(1.2);
+        }
+      }
+      .bd {
+        transform-origin: 50% 90%;
+      }
+      .go .bd {
+        animation: drop 0.9s linear var(--gb) both;
+      }
+      @keyframes drop {
+        0% {
+          opacity: 0;
+          transform: translateY(-1150px) rotate(-14deg) scale(1.06);
+          animation-timing-function: cubic-bezier(0.4, 0, 0.9, 0.6);
+        }
+        0.1% {
+          opacity: 1;
+        }
+        42% {
+          transform: translateY(0) rotate(0) scale(1.1, 0.86);
+          animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1);
+        }
+        58% {
+          transform: translateY(-80px) rotate(4deg) scale(0.95, 1.06);
+          animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.6);
+        }
+        74% {
+          transform: translateY(0) rotate(-1.2deg) scale(1.04, 0.96);
+          animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1);
+        }
+        88% {
+          transform: translateY(-14px) rotate(0.5deg) scale(0.99, 1.01);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      .fl {
+        position: absolute;
+        inset: 0;
+      }
+      .go .fl {
+        animation: float 4.2s ease-in-out 1.6s infinite;
+      }
+      @keyframes float {
+        0%,
+        100% {
+          transform: none;
+        }
+        50% {
+          transform: translateY(-10px) rotate(-1.2deg);
+        }
+      }
+      .fl > div,
+      .fl img {
+        position: absolute;
+        inset: 0;
+      }
+      .fl img {
+        width: 100%;
+        height: 100%;
+        display: block;
+        user-select: none;
+        -webkit-user-drag: none;
+      }
+      /* znak: siatka 11 x 11 kratek na środku pudełka odznaki; kratka --zc w pełnych pikselach (layout()) */
+      .fl svg {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: calc(var(--zc, 40px) * 11);
+        height: calc(var(--zc, 40px) * 11);
+        margin: calc(var(--zc, 40px) * -5.5) 0 0 calc(var(--zc, 40px) * -5.5);
+        display: block;
+        color: var(--acc);
+      }
+      /* sylwetka znaku (kształt z zamkniętymi dziurami) w kolorze tła, pod kratkami znaku */
+      .fl .sy {
+        fill: var(--bg);
+      }
+      .im {
+        filter: drop-shadow(0 22px 34px rgba(0, 0, 0, 0.45));
+      }
+      /* połysk: rozjaśniona kopia odznaki albo biała kopia znaku widoczna tylko w ukośnym pasku (tylko na kształcie) */
+      .shn {
+        clip-path: polygon(-34% 0, -14% 0, -44% 100%, -64% 100%);
+      }
+      .shn img {
+        filter: brightness(1.7) saturate(0.7);
+        opacity: 0.75;
+      }
+      .shn svg {
+        color: #fff;
+        opacity: 0.45;
+      }
+      .go .shn {
+        animation:
+          shine 0.85s ease-in-out calc(var(--gl) + 0.42s) both,
+          shine2 4.5s ease-in-out calc(var(--gf) + 1.2s) infinite;
+      }
+      @keyframes shine {
+        from {
+          clip-path: polygon(-34% 0, -14% 0, -44% 100%, -64% 100%);
+        }
+        to {
+          clip-path: polygon(164% 0, 184% 0, 154% 100%, 134% 100%);
+        }
+      }
+      @keyframes shine2 {
+        0% {
+          clip-path: polygon(-34% 0, -14% 0, -44% 100%, -64% 100%);
+        }
+        20%,
+        100% {
+          clip-path: polygon(164% 0, 184% 0, 154% 100%, 134% 100%);
+        }
+      }
+      /* znak atrybutu: w .fl, w prawym dolnym rogu znaku zwierzęcia, nachodzi na niego (rozmiar i położenie z layout():
+         --as, --ax, --ay, --sc). Cień: kopia kształtu w kolorze --sh przesunięta o kratkę znaku atrybutu, bez rozmycia. */
+      .fl > .ab {
+        inset: auto;
+        left: calc(50% + var(--ax, 0px));
+        top: calc(50% + var(--ay, 0px));
+        width: var(--as, 0px);
+        height: var(--as, 0px);
+        filter: drop-shadow(var(--sc, 10px) var(--sc, 10px) 0 var(--sh));
+      }
+      .fl > .ab svg {
+        position: static;
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        color: var(--acc);
+      }
+      .go .ab {
+        animation: pin 0.55s cubic-bezier(0.3, 1.6, 0.5, 1) var(--ga) both;
+      }
+      /* z wierszem Talent znak leci z ikony w wierszu do rogu znaku zwierzęcia (wektor --fx/--fy i skala --f0 z layout()),
+         ten sam odbijający easing; do startu lotu niewidoczny */
+      .go .ab.fly {
+        animation:
+          abshow 0.01s linear var(--ga) both,
+          fly 0.6s cubic-bezier(0.3, 1.6, 0.5, 1) var(--ga) both;
+      }
+      /* bez steps(): przy prawdziwym zegarze koniec animacji wypada na postępie 0,99999…, a steps(1, end) dawał wtedy
+         0, więc znak zostawał niewidoczny; tu pełna widoczność zapada już na 1% i trzyma się do końca */
+      @keyframes abshow {
+        0% {
+          opacity: 0;
+        }
+        1%,
+        100% {
+          opacity: 1;
+        }
+      }
+      @keyframes fly {
+        from {
+          transform: translate(var(--fx, 0px), var(--fy, 0px)) scale(var(--f0, 1));
+        }
+      }
+      /* mały wybuch pikseli (skala ok. 0,3) przy lądowaniu znaku atrybutu, na jego środku */
+      .fl > .pxa {
+        inset: auto;
+        left: calc(50% + var(--ax, 0px) + var(--as, 0px) / 2);
+        top: calc(50% + var(--ay, 0px) + var(--as, 0px) / 2);
+        width: 0;
+        height: 0;
+        z-index: 2;
+      }
+      .pxa .px {
+        left: -5px;
+        top: -5px;
+        width: 10px;
+        height: 10px;
+      }
+      .go .pxa .px {
+        animation: burst 0.8s cubic-bezier(0.1, 0.75, 0.3, 1) var(--gal) both;
+      }
+      @keyframes pin {
+        from {
+          opacity: 0;
+          transform: scale(0.2) rotate(-40deg);
+        }
+      }
+      .pxs {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 0;
+        height: 0;
+        z-index: 1;
+      }
+      .px {
+        position: absolute;
+        left: -16px;
+        top: -16px;
+        width: 32px;
+        height: 32px;
+        background: var(--c);
+        opacity: 0;
+      }
+      .go .px {
+        animation: burst 0.95s cubic-bezier(0.1, 0.75, 0.3, 1) calc(var(--gl) + 0.02s) both;
+      }
+      @keyframes burst {
+        0% {
+          opacity: 0;
+          transform: translate(0, 0) scale(1.4);
+        }
+        6% {
+          opacity: 1;
+        }
+        70% {
+          opacity: 1;
+        }
+        100% {
+          opacity: 0;
+          transform: translate(var(--x), var(--y)) rotate(var(--r)) scale(0.5);
+        }
+      }
+
+      /* STATYSTYKI: wiersze w siatce serii, nazwa po lewej, wartości w jednej kolumnie od stałego x (--nx) */
+      .rows {
+        position: absolute;
+        left: 0;
+        width: 1080px;
+        bottom: 114px;
+        z-index: 3;
+      }
+      .row {
+        position: relative;
+        display: flex;
+        align-items: baseline;
+        padding: 20px 72px 18px;
+      }
+      /* linia wiersza (siatka) i przebiegający po niej pasek w kolorze karty */
+      .row::before,
+      .row::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 0;
+        height: 1px;
+        background: var(--line);
+        transform-origin: left;
+      }
+      .row::after {
+        height: 4px;
+        top: -2px;
+        background: var(--acc);
+        opacity: 0;
+      }
+      /* linie wszystkich wierszy stoją od --gn (pusty dół na starcie), pasek przebiega przy ładowaniu wiersza */
+      .go .row::before {
+        animation: lnh 0.45s cubic-bezier(0.6, 0, 0.3, 1) calc(var(--gn) + var(--i) * 0.04s) both;
+      }
+      .go .row::after {
+        animation: sweep 1s linear var(--rd) both;
+      }
+      @keyframes sweep {
+        0% {
+          opacity: 1;
+          transform: scaleX(0);
+          animation-timing-function: cubic-bezier(0.6, 0, 0.3, 1);
+        }
+        45% {
+          opacity: 1;
+          transform: scaleX(1);
+          animation-timing-function: ease-in;
+        }
+        100% {
+          opacity: 0;
+          transform: scaleX(1);
+        }
+      }
+      .nm {
+        flex: none;
+        width: calc(var(--nx, 380px) - 72px);
+        font-size: 40px;
+        color: var(--muted);
+        white-space: nowrap;
+      }
+      /* nazwy: od --gn przygaszone, przy ładowaniu wiersza pełne */
+      .go .nm {
+        animation:
+          nmdim 0.35s ease-out calc(var(--gn) + var(--i) * 0.04s) both,
+          nmon 0.3s ease-out calc(var(--rd) + 0.05s) forwards;
+      }
+      @keyframes nmdim {
+        from {
+          opacity: 0;
+        }
+        to {
+          opacity: 0.35;
+        }
+      }
+      @keyframes nmon {
+        from {
+          opacity: 0.35;
+        }
+        to {
+          opacity: 1;
+        }
+      }
+      .val {
+        flex: 1 1 auto;
+        min-width: 0;
+        text-align: left;
+        font-size: 52px;
+        line-height: 1.12;
+        text-wrap: balance;
+      }
+      .val .n,
+      .val .a {
+        color: var(--acc);
+      }
+      .val .n {
+        display: inline-block;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      .val .nw {
+        white-space: nowrap;
+      }
+      /* ikona atrybutu w wierszu Talent: rozmiar i położenie względem linii z layout(), bez pliku jej nie ma */
+      .val .ti {
+        display: inline-block;
+        margin: -4px 0.26em -4px 0;
+      }
+      .val .ti:empty {
+        display: none;
+      }
+      .val .ti svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+        color: var(--acc);
+      }
+      /* wejście wartości, a po liczniku zatrzaśnięcie: wartość raz się dociska i błyska */
+      .val {
+        transform-origin: 0 50%;
+      }
+      .go .val {
+        animation:
+          valin 0.3s ease-out calc(var(--rd) + 0.18s) both,
+          lock 0.42s cubic-bezier(0.3, 1.5, 0.5, 1) calc(var(--rd) + 0.86s);
+      }
+      @keyframes valin {
+        from {
+          opacity: 0;
+        }
+      }
+      @keyframes lock {
+        0% {
+          transform: scale(1.06);
+          text-shadow: 0 0 26px var(--acc);
+        }
+        100% {
+          transform: none;
+          text-shadow: 0 0 0 transparent;
+        }
+      }
+      .foot span:last-child {
+        color: var(--fg);
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <div class="card" id="card" title="Kliknij albo naciśnij R, żeby odtworzyć animację od początku">
+        <div class="cam" id="cam">
+          <!-- linie siatki wychodzą poza kartę, więc przesunięta kamera nie pokazuje ich końców -->
+          <i class="ln v" style="left: 48px; top: -400px; bottom: -400px"></i
+          ><i class="ln v" style="left: 1031px; top: -400px; bottom: -400px"></i>
+          <i class="ln h" style="top: 126px; left: -200px; right: -200px"></i
+          ><i class="ln h" style="top: 1806px; left: -200px; right: -200px"></i>
+
+          <div class="top in" style="--d: 0.05s">
+            <b class="h"><i data-mark></i>AI Wrapped</b><span id="year"></span>
+          </div>
+
+          <div class="hd" id="hd">
+            <div class="l1 h" id="l1"></div>
+            <div class="l2 h" id="l2"></div>
+            <div class="bar" id="bar"></div>
+          </div>
+
+          <div class="bz" id="bz">
+            <div class="rays"></div>
+            <!-- warstwa odznaki przycięta od góry na dolnej krawędzi paska: spadająca odznaka nie przelatuje przez nagłówek -->
+            <div class="bcl" id="bcl">
+              <div class="pxs" id="pxs"></div>
+              <div class="bd" id="bd">
+                <div class="fl" id="fl">
+                  <div class="im" id="im"></div>
+                  <div class="shn" id="shn"></div>
+                </div>
+                <div class="flash"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="rows" id="rows"></div>
+
+          <!-- stopka wchodzi, gdy kamera prawie stoi w pełnym kadrze (nie wjeżdża przyciętą krawędzią) -->
+          <div class="foot in" style="--d: calc(var(--gf) + 0.5s)">
+            <span id="user"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      (() => {
+        const $ = (id) => document.getElementById(id);
+        const q = new URLSearchParams(location.search),
+          card = $("card"),
+          cam = $("cam");
+        const D = window.DANE || {},
+          TY = D.typ || {};
+        const esc = (s) =>
+          String(s == null ? "" : s).replace(
+            /[&<>"]/g,
+            (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
+          );
+
+        // Zestawy kolorów serii: 1-4 ciemne (czarne tło i neon), 5-6 jaskrawe (neonowe tło, czarny tekst).
+        // Domyślnie 2 (róż na czerni): pastelowa odznaka najmocniej świeci na czerni, róż jest z rodziny jej obwódek.
+        const NEON = { 1: "#D6FF2E", 2: "#FF4FA3", 3: "#FF6A2B", 4: "#3FE0FF", 5: "#FFD60A", 6: "#FF5FA8" };
+        const p = NEON[+q.get("p")] ? +q.get("p") : 2,
+          neon = NEON[p];
+        const vars =
+          p >= 5
+            ? {
+                bg: neon,
+                fg: "#0A0A0A",
+                acc: "#0A0A0A",
+                ink: neon,
+                muted: "rgba(0,0,0,.72)",
+                line: "rgba(0,0,0,.22)",
+                ray: "#FFFFFF",
+                rayo: "0.4",
+                sh: neon + "99",
+              }
+            : { acc: neon };
+        for (const k in vars) card.style.setProperty("--" + k, vars[k]);
+
+        // Polska odmiana rzeczownika przy liczbie całkowitej (1 / 2-4 bez 12-14 / reszta)
+        const forma = (n, f1, f2, f5) =>
+          n === 1 ? f1 : n % 10 >= 2 && n % 10 <= 4 && !(n % 100 >= 12 && n % 100 <= 14) ? f2 : f5;
+        // Liczba do licznika: tysiące od 10 000 z twardą spacją (1000-9999 bez odstępu), przecinek dziesiętny
+        const fmtN = (v, dec) => {
+          const [a, b] = v.toFixed(dec).split(".");
+          return (a.length > 4 ? a.replace(/\B(?=(\d{3})+$)/g, "\u00a0") : a) + (b ? "," + b : "");
+        };
+        const num = (s) => parseFloat(String(s).replace(/[\s\u00a0]/g, "").replace(",", "."));
+        const decOf = (s) => ((String(s).split(",")[1] || "").replace(/\D/g, "") || "").length;
+        // Twarde spacje: liczba trzyma się słów obok, krótkie przyimki łączą się z następnym słowem,
+        // dwa pierwsze i dwa ostatnie słowa razem (żadne słowo samo w ostatniej linii)
+        const glue = (t) => {
+          let o = String(t || "").replace(/[«»]/g, "");
+          for (let k = 0; k < 2; k++)
+            o = o
+              .replace(/(\S)[ \t]+(?=[\d(×])/g, "$1\u00a0")
+              .replace(/(\d[\d%)]*)[ \t]+(?=\S)/g, "$1\u00a0")
+              .replace(/(^|[\s\u00a0])(w|z|i|a|o|u|na|ze|do|od|po|za|we|że)[ \t]+/gi, "$1$2\u00a0");
+          return o.replace(/^([^\s]+)[ \t]+(?=\S)/, "$1\u00a0").replace(/[ \t]+([^\s]+)\s*$/, "\u00a0$1");
+        };
+        // tytuł przed nawiasem nie stoi na końcu wartości: tylko liczby i krótkie przyimki trzymają się sąsiadów
+        const glueIn = (t) =>
+          String(t || "")
+            .replace(/[«»]/g, "")
+            .replace(/(\d[\d%]*)[ \t]+(?=\S)/g, "$1\u00a0")
+            .replace(/(^|[\s\u00a0])(w|z|i|a|o|u|na|ze|do|od|po|za|we|że)[ \t]+/gi, "$1$2\u00a0");
+        // licznik: <span class="n" data-to data-dec>, pełna wartość od razu (kadr ?static jest gotowy).
+        // Słowo po liczbie (gdy podane formy [1, ułamek, 2-4, reszta]) idzie w <span class="fw"> i w trakcie liczenia
+        // zmienia formę razem z liczbą („8 poleceń”, „2 polecenia”); na końcu wraca dokładnie słowo z danych.
+        const cnt = (s, word, f) => {
+          const v = num(s),
+            d = decOf(s);
+          const w = word == null ? "" : "\u00a0" + (f ? '<span class="fw" data-f="' + esc(f.join("|")) + '" data-w="' + esc(word) + '">' + esc(word) + "</span>" : esc(word));
+          return isFinite(v)
+            ? '<span class="n" data-to="' + v + '" data-dec="' + d + '">' + esc(fmtN(v, d)) + "</span>" + w
+            : esc(s) + w;
+        };
+        const UNITS = [
+          ["miliard", "miliarda", "miliardy", "miliardów"],
+          ["milion", "miliona", "miliony", "milionów"],
+          ["tysiąc", "tysiąca", "tysiące", "tysięcy"],
+        ];
+        const formFor = (v, dec, f) => (dec > 0 ? f[1] : forma(Math.floor(v), f[0], f[2], f[3]));
+
+        // WIERSZE: [nazwa, html wartości]; wiersz bez danych nie powstaje
+        const R = [];
+        if (TY.zwierze) R.push(["Klasa", '<span class="a">' + esc(glue(TY.zwierze)) + "</span>"]);
+
+        const TK = D.tokeny || {};
+        if (TK.slownie || TK.liczba) {
+          let liczba = TK.liczba,
+            jedn = TK.jednostka_slownie;
+          if (!liczba) {
+            const m = String(TK.slownie).match(/^([\d\s\u00a0,]+?)\s*(\D.*)?$/) || [];
+            liczba = (m[1] || "").trim();
+            jedn = (m[2] || "").trim();
+          }
+          const TF = ["token", "tokena", "tokeny", "tokenów"];
+          const html = jedn
+            ? cnt(liczba, jedn, UNITS.find((u) => u.includes(jedn))) + "\u00a0tokenów"
+            : cnt(liczba, forma(Math.round(num(liczba)), "token", "tokeny", "tokenów"), TF);
+          R.push(["Mana", "<span>" + html + "</span>"]);
+        }
+
+        const PS = (D.kalendarz && D.kalendarz.passa) || null;
+        if (PS && PS.dni)
+          R.push([
+            "Wytrzymałość",
+            "<span>" + cnt(String(PS.dni), +PS.dni === 1 ? "dzień" : "dni", ["dzień", "dnia", "dni", "dni"]) +
+              "\u00a0z\u00a0rzędu</span>",
+          ]);
+
+        const PD = D.polecenia_dziennie || {};
+        if (PD.liczba != null || PD.slownie) {
+          const m = String(PD.slownie || "").match(/^[\d\s\u00a0,]+\s*(\D.*)$/);
+          const n = PD.liczba != null ? PD.liczba : num(PD.slownie);
+          const slowo = m ? m[1].trim() : forma(Math.round(+n), "polecenie", "polecenia", "poleceń");
+          R.push([
+            "Szybkość",
+            "<span>" + cnt(String(n), slowo, ["polecenie", "polecenia", "polecenia", "poleceń"]) + "\u00a0dziennie</span>",
+          ]);
+        }
+
+        const RP = D.rodzaj_pracy || {},
+          TRP = (D.teksty && D.teksty.rodzaj_pracy) || {},
+          K0 = (RP.kategorie || [])[0];
+        if (TRP.tytul) {
+          const proc = K0 && K0.procent != null ? K0.procent : null;
+          R.push([
+            "Specjalizacja",
+            "<span>" +
+              esc(glueIn(TRP.tytul)) +
+              (proc != null
+                ? ' <span class="nw">(<span class="a">' + cnt(String(proc)) + "%</span>\u00a0" +
+                  esc(RP.jednostka || "rozmów") + ")</span>"
+                : "") +
+              "</span>",
+          ]);
+        }
+
+        const PW = D.powiedzonka || {},
+          CH = ((PW.przeklenstwa || []).length ? PW.przeklenstwa : PW.zwroty || [])[0];
+        if (CH && CH.tekst)
+          R.push([
+            "Charyzma",
+            "<span>" + esc(glue(CH.tekst)) + '\u00a0<span class="a">×' + cnt(String(CH.liczba)) + "</span></span>",
+          ]);
+
+        if (D.porownanie && D.porownanie.tekst && D.porownanie.pokaz !== false)
+          R.push([
+            "Ranking",
+            "<span>" + esc(glue(D.porownanie.tekst)).replace(/\d[\d\u00a0,]*%?/g, (m) => '<span class="a">' + m + "</span>") + "</span>",
+          ]);
+
+        // TALENT (D-2026-12-19-68): ostatni wiersz, gdy jest DANE.atrybut; ikona dochodzi po wczytaniu pliku SVG
+        const ATN = D.atrybut && D.atrybut.nazwa ? String(D.atrybut.nazwa) : "";
+        if (ATN) R.push(["Talent", '<span class="nw"><span class="ti" id="ti"></span>' + esc(glue(ATN)) + "</span>"]);
+
+        // Oś czasu (sekundy): gb odznaka spada, gl uderza, gs pierwsza statystyka, krok co ST, gz pasek, gf stopka
+        const K = q.has("k") ? +q.get("k") || 0 : 1;
+        const ST = 0.6;
+        const FLY = 0.6; // lot znaku atrybutu z wiersza Talent do rogu znaku zwierzęcia
+        const T = { gb: 0.25, gs: 1.4 };
+        T.gl = T.gb + 0.38;
+        T.gn = T.gl + 0.75; // linie wierszy i przygaszone nazwy (po przejściu z ujęcia odznaki)
+        const lastRd = T.gs + Math.max(0, R.length - 1) * ST;
+        // znak atrybutu: z wierszem Talent leci przy zatrzaśnięciu tego wiersza (ostatniego), bez wiersza wskakuje po
+        // ostatniej statystyce; pasek ładowania rusza po lądowaniu
+        T.gz = lastRd + 1.3 + (ATN ? 0.4 : 0);
+        T.gf = T.gz + 1.5;
+        T.ga = ATN ? lastRd + 0.86 : T.gz - 0.2;
+        T.gal = T.ga + FLY;
+        for (const k of ["gb", "gl", "gn", "gz", "gf", "ga", "gal"]) card.style.setProperty("--" + k, T[k] + "s");
+
+        $("rows").innerHTML = R.map(
+          ([n, v], i) =>
+            '<div class="row" style="--i:' + i + ";--rd:" + (T.gs + i * ST).toFixed(2) + 's"><span class="nm">' + esc(n) +
+            '</span><span class="val h">' + v + "</span></div>",
+        ).join("");
+
+        // NAGŁÓWEK: teksty zatwierdzone, rok z danych
+        const rok = parseInt(D.rok, 10) || new Date().getFullYear();
+        const z1 = "Poziom " + rok + " zaliczony.";
+        $("l1").innerHTML =
+          '<span class="hl0" id="hl0">' + esc(glue(z1)) + '</span><div class="l1t" aria-hidden="true"><span class="hl" id="hl">' +
+          esc(glue(z1)) + "</span></div>";
+        $("l2").innerHTML =
+          '<span id="l2s">Ładuje\u00a0się <span class="y">' + (rok + 1) + ".</span> Jaki\u00a0będzie?</span>";
+        // pasek ładowania: 20 kratek, ostatnia zostaje „w trakcie”
+        const NB = 20;
+        $("bar").innerHTML = Array.from(
+          { length: NB },
+          (_, j) => '<i class="' + (j < NB - 1 ? "f" : "z") + '" style="--j:' + j + '"></i>',
+        ).join("");
+
+        // ZNAK zwierzęcia (D-2026-12-19-63): znaki/<znak>.svg (wbudowany w znaki.js) wstawiony w kod strony. Nazwa z DANE.typ.znak, a w danych
+        // bez tego pola z DANE.typ.plik bez „-a”/„-b”. Znak "" (zloz_karty.py: brak pliku) albo nieudane wczytanie:
+        // brak znaku w pliku znaki.js albo na dysku: bez znaku (znak chowa się, karta zostaje bez bohatera).
+        const odznaka = () => {
+          $("bd").style.display = "none";
+        };
+        let ROG = [0.5 - 1 / 11, 0.5 - 1 / 11]; // bez znaku SVG: prawy dolny róg pudełka cofnięty o kratkę
+        const ZN = "znak" in TY ? String(TY.znak || "") : String(TY.plik || "").replace(/-[ab]$/, "");
+        if (ZN)
+          znakSvg(ZN)
+            .then((t) => wstawZnak(t) || odznaka())
+            .catch(odznaka);
+        else odznaka();
+        // Z pliku biorę tylko viewBox i ścieżki (d, fill-rule). W #im pod kratkami znaku leży sylwetka: kratki, do których
+        // tło nie dochodzi z zewnątrz siatki (zalewanie od brzegu, sąsiedzi w 4 kierunkach), czyli kształt z dziurami.
+        function wstawZnak(txt) {
+          const NS = "http://www.w3.org/2000/svg";
+          const src = new DOMParser().parseFromString(txt, "image/svg+xml").documentElement;
+          const ps = src && src.nodeName === "svg" ? [...src.querySelectorAll("path")] : [];
+          const vb = String((src && src.getAttribute("viewBox")) || "").trim().split(/[\s,]+/).map(Number);
+          if (!ps.length || vb.length !== 4 || !vb.every(isFinite) || vb[2] < 1 || vb[3] < 1) return false;
+          const svg = () => {
+            const s = document.createElementNS(NS, "svg");
+            s.setAttribute("viewBox", vb.join(" "));
+            s.setAttribute("shape-rendering", "crispEdges");
+            s.setAttribute("fill", "currentColor");
+            s.setAttribute("aria-hidden", "true");
+            for (const p of ps) {
+              const c = s.appendChild(document.createElementNS(NS, "path"));
+              c.setAttribute("d", p.getAttribute("d") || "");
+              if (p.getAttribute("fill-rule")) c.setAttribute("fill-rule", p.getAttribute("fill-rule"));
+            }
+            return s;
+          };
+          const im = svg();
+          $("im").replaceChildren(im);
+          const [x0, y0] = vb,
+            W = Math.round(vb[2]) + 2,
+            H = Math.round(vb[3]) + 2,
+            pt = new DOMPoint();
+          // siatka z ramką jednej pustej kratki; 1 = kratka znaku, 2 = tło osiągalne z zewnątrz
+          const g = new Uint8Array(W * H);
+          for (let y = 1; y < H - 1; y++)
+            for (let x = 1; x < W - 1; x++) {
+              pt.x = x0 + x - 0.5;
+              pt.y = y0 + y - 0.5;
+              if ([...im.children].some((c) => c.isPointInFill(pt))) g[y * W + x] = 1;
+            }
+          const st = [0];
+          g[0] = 2;
+          while (st.length) {
+            const i = st.pop(),
+              x = i % W,
+              y = (i - x) / W;
+            for (const j of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, y > 0 ? i - W : -1, y < H - 1 ? i + W : -1])
+              if (j >= 0 && !g[j]) {
+                g[j] = 2;
+                st.push(j);
+              }
+          }
+          let d = "";
+          for (let y = 1; y < H - 1; y++)
+            for (let x = 1; x < W - 1; x++) {
+              if (g[y * W + x] === 2 || (x > 1 && g[y * W + x - 1] !== 2)) continue;
+              let n = 0;
+              while (x + n < W - 1 && g[y * W + x + n] !== 2) n++;
+              d += "M" + (x0 + x - 1) + " " + (y0 + y - 1) + "h" + n + "v1h-" + n + "z";
+            }
+          // prawy dolny róg sylwetki (kratka znaku o największym x + y, przy remisie najbliższa przekątnej): tam przypina się
+          // znak atrybutu; ROG = [x, y] jako ułamki wielkości znaku od jego środka
+          let best = null;
+          for (let y = 1; y < H - 1; y++)
+            for (let x = 1; x < W - 1; x++)
+              if (g[y * W + x] === 1 && (!best || x + y > best[0] || (x + y === best[0] && Math.abs(x - y) < best[1])))
+                best = [x + y, Math.abs(x - y), x, y];
+          if (best) ROG = [(best[2] - vb[2] / 2) / vb[2], (best[3] - vb[3] / 2) / vb[3]];
+          const sy = document.createElementNS(NS, "path");
+          sy.setAttribute("class", "sy");
+          sy.setAttribute("d", d);
+          im.insertBefore(sy, im.firstChild);
+          $("shn").replaceChildren(svg());
+          ustawAtrybut();
+          return true;
+        }
+        // ZNAK ATRYBUTU (gdy jest w danych): znaki/atrybuty/<plik>.svg (wbudowany w znaki.js) wstawiony w kod strony ze swoimi kolorami z pliku
+        // (nie nadpisuję fill). Przenoszę cały SVG razem z <defs>; id i odwołania do nich dostają przedrostek, bez
+        // skryptów, foreignObject, obrazów i zdarzeń. Brak pola albo pliku, którego nie da się wczytać: brak elementu.
+        const AT = D.atrybut && D.atrybut.plik ? String(D.atrybut.plik) : "";
+        let ABN = 11; // kratek na bok znaku atrybutu (z viewBox), do pełnych pikseli kratki w layout()
+        const AB_K = 0.36, // wielkość znaku atrybutu względem znaku zwierzęcia
+          AB_NACHOD = 1 / 3; // o jaką część swojej wielkości nachodzi na prawy dolny róg znaku zwierzęcia
+        if (AT)
+          znakSvg("atrybuty/" + AT)
+            .then(wstawAtrybut)
+            .catch(() => {});
+        // oczyszczony SVG atrybutu z przedrostkiem id (pre) i stylami zawężonymi do #<pre>w; null, gdy pliku nie da się użyć
+        function atrSvg(txt, pre) {
+          const doc = new DOMParser().parseFromString(txt, "image/svg+xml");
+          const src = doc.documentElement;
+          if (!src || src.nodeName !== "svg" || doc.querySelector("parsererror")) return null;
+          const vb = String(src.getAttribute("viewBox") || "").trim().split(/[\s,]+/).map(Number);
+          if (vb.length !== 4 || !vb.every(isFinite) || vb[2] < 1 || vb[3] < 1) return null;
+          src.querySelectorAll("script, foreignObject, iframe, image, audio, video").forEach((e) => e.remove());
+          const ids = new Map();
+          src.querySelectorAll("[id]").forEach((e) => {
+            ids.set(e.id, pre + e.id);
+            e.id = pre + e.id;
+          });
+          const doId = (v) => v.replace(/url\(\s*(["']?)#([^)"'\s]+)\1\s*\)/g, (m, q, id) => (ids.has(id) ? "url(#" + ids.get(id) + ")" : m));
+          // <style> w pliku działałby na całą stronę: selektory dostają przedrostek elementu opakowującego
+          const wrap = pre + "w";
+          src.querySelectorAll("style").forEach((e) => {
+            e.textContent = doId(e.textContent).replace(/(^|\})\s*([^{}@]+)\{/g, (m, a, sel) =>
+              a + sel.split(",").map((x) => "#" + wrap + " " + x.trim()).join(",") + "{");
+          });
+          [src, ...src.querySelectorAll("*")].forEach((e) => {
+            for (const a of [...e.attributes]) {
+              if (/^on/i.test(a.name)) e.removeAttribute(a.name);
+              else if (/^(xlink:)?href$/i.test(a.name)) {
+                const id = a.value.charAt(0) === "#" ? a.value.slice(1) : null;
+                if (id !== null && ids.has(id)) e.setAttribute(a.name, "#" + ids.get(id));
+                else e.removeAttribute(a.name);
+              } else if (/url\(/i.test(a.value)) a.value = doId(a.value);
+            }
+          });
+          src.removeAttribute("width");
+          src.removeAttribute("height");
+          src.setAttribute("aria-hidden", "true");
+          if (!src.hasAttribute("shape-rendering")) src.setAttribute("shape-rendering", "crispEdges");
+          return { svg: document.importNode(src, true), wrap, n: Math.max(1, Math.round(vb[2])) };
+        }
+        function wstawAtrybut(txt) {
+          const base = AT.replace(/[^\w-]/g, "_");
+          const a = atrSvg(txt, "atr-" + base + "-");
+          if (!a) return;
+          const ab = document.createElement("div");
+          ab.className = "ab";
+          ab.id = a.wrap;
+          ab.appendChild(a.svg);
+          $("fl").appendChild(ab);
+          ABN = a.n;
+          // piksele lądowania (pastelowe jak przy uderzeniu, plus kolor karty), w skali ok. 0,3
+          const pxa = document.createElement("div");
+          pxa.className = "pxa";
+          const PCA = ["#C9B6FF", "#A8F0D8", "#FFC4A8", "#FFB3D6", "#FFE9A0", "var(--acc)"];
+          let h = "";
+          for (let i = 0; i < 12; i++) {
+            const g = (i / 12) * Math.PI * 2 + (i % 2 ? 0.25 : -0.1),
+              r = 0.3 * (300 + ((i * 97) % 5) * 50);
+            h +=
+              '<i class="px" style="--c:' + PCA[i % PCA.length] + ";--x:" + Math.round(Math.cos(g) * r) + "px;--y:" +
+              Math.round(Math.sin(g) * r) + "px;--r:" + ((i * 53) % 180) + 'deg"></i>';
+          }
+          pxa.innerHTML = h;
+          $("fl").appendChild(pxa);
+          ustawAtrybut();
+          // ta sama ikona w wierszu Talent (osobny przedrostek id, żeby gradienty się nie zderzyły)
+          const t = $("ti") && atrSvg(txt, "atrt-" + base + "-");
+          if (t) {
+            $("ti").id = t.wrap;
+            $(t.wrap).appendChild(t.svg);
+            TIN = t.n;
+            TI = $(t.wrap);
+            layout();
+          }
+        }
+        let TI = null,
+          TIN = 22; // ikona w wierszu Talent i liczba jej kratek na bok
+        // rozmiar i położenie znaku atrybutu z kratki znaku zwierzęcia (--zc z layout()): kratka atrybutu w pełnych pikselach,
+        // ok. AB_K wielkości znaku zwierzęcia; lewy górny róg cofnięty od prawego dolnego rogu sylwetki zwierzęcia (ROG)
+        // o AB_NACHOD swojej wielkości, czyli nachodzi na nią; nie wychodzi poniżej strefy znaku (nad linię pierwszej
+        // statystyki) ani poza prawą linię siatki; cień o jedną kratkę atrybutu
+        function ustawAtrybut() {
+          const zc = parseFloat(card.style.getPropertyValue("--zc")) || 0;
+          if (!zc) return;
+          const zs = zc * 11,
+            ac = Math.max(1, Math.round((zs * AB_K) / ABN)),
+            as = ac * ABN,
+            zh = $("bz").offsetHeight;
+          const ax = Math.min(Math.round(ROG[0] * zs - as * AB_NACHOD), 1023 - 540 - as - ac),
+            ay = Math.min(Math.round(ROG[1] * zs - as * AB_NACHOD), Math.round(zh / 2 + 26 - 8 - as - ac));
+          card.style.setProperty("--as", as + "px");
+          card.style.setProperty("--ax", ax + "px");
+          card.style.setProperty("--ay", ay + "px");
+          card.style.setProperty("--sc", ac + "px");
+          // lot z ikony w wierszu Talent: wektor od środka znaku na rogu do środka ikony, we współrzędnych karty
+          // (pozycje z układu, nie z ekranu, więc kamera i pływanie nie przekłamują), skala startowa = ikona / znak
+          const abEl = document.querySelector(".fl > .ab");
+          if (abEl && TI && TI.offsetWidth) {
+            let x = 0,
+              y = 0;
+            for (let e = TI; e && e !== cam; e = e.offsetParent) {
+              x += e.offsetLeft;
+              y += e.offsetTop;
+            }
+            const bz = $("bz"),
+              cx = 540 + ax + as / 2,
+              cy = bz.offsetTop + bz.offsetHeight / 2 + ay + as / 2;
+            abEl.style.setProperty("--fx", Math.round(x + TI.offsetWidth / 2 - cx) + "px");
+            abEl.style.setProperty("--fy", Math.round(y + TI.offsetHeight / 2 - cy) + "px");
+            abEl.style.setProperty("--f0", (TI.offsetWidth / as).toFixed(3));
+            abEl.classList.add("fly");
+          }
+        }
+        $("year").textContent = "#" + (D.rok || "");
+        $("user").textContent = D.uzytkownik || "";
+
+        // UKŁAD: nagłówek od góry, statystyki od linii siatki 1806 w górę, odznaka bierze miejsce pomiędzy
+        const HD_TOP = 168,
+          ROWS_BOTTOM = 1806,
+          GAP = 26,
+          ZF = 0.85;
+        function layout() {
+          // zakreślenie: czcionka co 0,25 px, aż pudełko (z dopełnieniem) ma najwyżej 936 px, czyli kończy się na 1008
+          let f1 = 92;
+          $("l1").style.fontSize = f1 + "px";
+          while (f1 > 60 && $("hl0").offsetWidth > 936) $("l1").style.fontSize = (f1 -= 0.25) + "px";
+          const l2 = $("l2");
+          l2.style.fontSize = "58px";
+          let f2 = 58;
+          while (f2 > 44 && l2.offsetHeight > parseFloat(getComputedStyle(l2).lineHeight) * 1 + 2) l2.style.fontSize = --f2 + "px";
+          // kolumna wartości: stały x za najdłuższą nazwą (co najmniej 380)
+          const rows = [...document.querySelectorAll(".row")],
+            nms = rows.map((r) => r.querySelector(".nm"));
+          nms.forEach((e) => (e.style.width = "auto"));
+          const nw = Math.max(0, ...nms.map((e) => e.offsetWidth));
+          nms.forEach((e) => (e.style.width = ""));
+          $("rows").style.setProperty("--nx", Math.max(380, 72 + nw + 44) + "px");
+          // wartość łamie się w kolumnie; mniejsza tylko wtedy, gdy nierozłączny kawałek nie mieści się w szerokości
+          // ikona Talentu: wysokość ok. jednej linii wartości, kratka w pełnych pikselach (ustawiana przy każdej próbie
+          // rozmiaru czcionki, zanim wiersz zostanie zmierzony)
+          const sizeTI = () => {
+            if (!TI) return;
+            const v = TI.closest(".val"),
+              ih = Math.max(1, Math.round(parseFloat(getComputedStyle(v).lineHeight) / TIN)) * TIN;
+            TI.style.width = TI.style.height = ih + "px";
+          };
+          const fitRows = (base) => {
+            rows.forEach((r) => {
+              const v = r.querySelector(".val");
+              let fs = base;
+              v.style.fontSize = fs + "px";
+              sizeTI();
+              while (fs > 40 && v.scrollWidth > v.clientWidth + 1) {
+                v.style.fontSize = --fs + "px";
+                sizeTI();
+              }
+            });
+          };
+          let base = 52;
+          fitRows(base);
+          const hdB = () => HD_TOP + $("hd").offsetHeight;
+          while (base > 42 && ROWS_BOTTOM - $("rows").offsetHeight - hdB() < 380) fitRows(--base);
+          // ikona Talentu: środek na środku wielkich liter; z marginesem pionowym -4 px wiersz Talent ma wysokość innych
+          // jednoliniowych (przesunięcie dobrane pomiarem)
+          if (TI) {
+            const v = TI.closest(".val"),
+              tr = TI.closest(".row"),
+              fs = parseFloat(getComputedStyle(v).fontSize),
+              ih = TI.offsetHeight;
+            const va0 = Math.round(0.36 * fs - ih / 2),
+              ref = Math.min(...rows.filter((r) => r !== tr).map((r) => r.offsetHeight));
+            for (const d of [0, 2, -2, 4, -4, 6, -6]) {
+              TI.style.verticalAlign = va0 + d + "px";
+              if (tr.offsetHeight <= ref) break;
+            }
+          }
+          // licznik nie przesuwa tekstu: szerokość liczby stała od pierwszej klatki
+          document.querySelectorAll(".val .n").forEach((e) => {
+            e.style.minWidth = "";
+            e.style.minWidth = e.offsetWidth + "px";
+          });
+          const hl = $("hl");
+          if (hl) {
+            const l1r = $("l1").getBoundingClientRect(),
+              sc = l1r.width / $("l1").offsetWidth || 1;
+            const right = Math.max(...[...hl.getClientRects()].map((r) => r.right));
+            $("l1").style.setProperty("--hw", Math.ceil((right - l1r.left) / sc + 14) + "px");
+          }
+          const zt = hdB() + GAP,
+            zb = ROWS_BOTTOM - $("rows").offsetHeight - GAP,
+            zh = zb - zt;
+          $("bz").style.top = zt + "px";
+          $("bz").style.height = zh + "px";
+          const bs = Math.round(Math.min(720, zh * 1.04));
+          // znak: ZF pudełka, kratka w pełnych pikselach
+          card.style.setProperty("--zc", Math.max(1, Math.floor((bs * ZF) / 11)) + "px");
+          ustawAtrybut();
+          // przycięcie warstwy odznaki: górna krawędź na dolnej krawędzi paska ładowania (GAP nad strefą)
+          $("bcl").style.clipPath = "inset(" + -GAP + "px -900px -900px -900px)";
+          card.style.setProperty("--bs", bs + "px");
+          // piksele wybuchu w skali odznaki
+          const PC = ["#C9B6FF", "#A8F0D8", "#FFC4A8", "#FFB3D6", "#FFE9A0", "var(--acc)"];
+          let px = "";
+          for (let i = 0; i < 16; i++) {
+            const a = (i / 16) * Math.PI * 2 + (i % 2 ? 0.2 : -0.1),
+              r = ((420 + ((i * 97) % 5) * 60) * bs) / 900;
+            px +=
+              '<i class="px" style="--c:' + PC[i % PC.length] + ";--x:" + Math.round(Math.cos(a) * r * 1.15) + "px;--y:" +
+              Math.round(Math.sin(a) * r * 0.85) + "px;--r:" + ((i * 53) % 180) + 'deg"></i>';
+          }
+          $("pxs").innerHTML = px;
+        }
+        layout();
+        if (document.fonts) document.fonts.ready.then(layout);
+        window.__layout = layout;
+
+        // LICZNIKI: od zera do wyniku, krzywa bez przestrzelenia, wartość ucinana w dół (nigdy więcej niż wynik)
+        const CNT_D = 0.62,
+          CNT_S = 0.18;
+        let run = 0,
+          pulses = [];
+        card.addEventListener("play", () => {
+          const id = ++run,
+            t0 = performance.now();
+          const rowEls = [...document.querySelectorAll(".row")];
+          const list = rowEls.flatMap((r) => {
+            const rd = parseFloat(r.style.getPropertyValue("--rd")) || 0;
+            return [...r.querySelectorAll(".n")].map((e) => {
+              const w = e.nextElementSibling && e.nextElementSibling.classList.contains("fw") ? e.nextElementSibling : null;
+              return { e, w, w0: w && w.dataset.w, f: w && w.dataset.f.split("|"), to: +e.dataset.to, dec: +e.dataset.dec || 0, s: rd + CNT_S };
+            });
+          });
+          // PULS przy zatrzaśnięciu każdej wartości: promienie i odznaka ok. 2%, przy ostatniej mocniej
+          pulses.forEach((a) => a.cancel());
+          pulses = [];
+          rowEls.forEach((r, i) => {
+            const at = ((parseFloat(r.style.getPropertyValue("--rd")) || 0) + 0.86) * 1000,
+              last = i === rowEls.length - 1;
+            const o = { duration: last ? 520 : 340, delay: at, easing: "cubic-bezier(.2,.8,.3,1)" };
+            const rays = document.querySelector(".rays");
+            if (rays) pulses.push(rays.animate([{ transform: "none" }, { transform: "scale(" + (last ? 1.05 : 1.02) + ")", offset: 0.3 }, { transform: "none" }], o));
+            pulses.push($("fl").animate([{ scale: "1" }, { scale: String(last ? 1.04 : 1.02), offset: 0.3 }, { scale: "1" }], o));
+          });
+          const ease = (x) => 1 - Math.pow(1 - x, 3);
+          (function frame(now) {
+            if (id !== run) return;
+            let busy = false;
+            for (const c of list) {
+              const x = Math.max(0, Math.min(1, ((now - t0) / 1000 - c.s) / CNT_D));
+              const m = Math.pow(10, c.dec);
+              const v = x >= 1 ? c.to : Math.min(c.to, Math.floor(c.to * ease(x) * m) / m);
+              c.e.textContent = fmtN(v, c.dec);
+              if (c.w) c.w.textContent = x >= 1 ? c.w0 : formFor(v, c.dec, c.f);
+              if (x < 1) busy = true;
+            }
+            if (busy) requestAnimationFrame(frame);
+          })(t0);
+        });
+
+        /* KAMERA. shot(x, y, zoom, obrót): punkt (x, y) karty na środku kadru. */
+        if (!K || K > 2) return;
+        const shot = (x, y, z, r = 0) =>
+          `translate(540px,960px) rotate(${r}deg) scale(${z}) translate(${-x}px,${-y}px)`;
+        const FULL = shot(540, 960, 1, 0);
+        const EO = "cubic-bezier(.2,.8,.2,1)",
+          IO = "cubic-bezier(.6,0,.4,1)",
+          BACK = "cubic-bezier(.3,1.4,.5,1)",
+          LIN = "linear";
+        let running = [];
+
+        function path() {
+          const bz = $("bz"),
+            bc = bz.offsetTop + bz.offsetHeight / 2;
+          // od górnej krawędzi karty: pasek serii i nagłówek w całości (zoom do 1,1)
+          const head = (z, r = 0) => shot(540, 960 / z, z, r);
+          // cały tekst bez stopki: kadr od górnej krawędzi karty (pasek serii zostaje w kadrze, więc odjazd do
+          // pełnego kadru niczego nie odsłania w połowie), zoom tak, żeby dolny wiersz statystyk mieścił się w całości
+          const zA = Math.min(1.1, 1920 / (ROWS_BOTTOM + 12));
+          const all = (k = 1, r = 0) => shot(540, 960 / (zA * k), zA * k, r);
+          // uderzenie: odznaka na środku kadru; nagłówek zostaje w kadrze w całości (zoom do 1,1 na jego szerokość),
+          // statystyk jeszcze nie ma. Nad kartą widać to samo tło i przedłużone linie siatki.
+          // zoom do 1,05: różowe pudełko ma przy uderzeniu (z drżeniem) ponad 30 px od krawędzi kadru
+          const hz = Math.min(1.05, 1040 / ($("hd").offsetWidth + 4));
+          const punch = (k, r) => shot(540, bc, hz * k, r);
+          const L = T.gl,
+            S = T.gs,
+            Z = T.gz,
+            F = T.gf;
+          if (K === 1)
+            return [
+              [0, head(1.1, 1.2), EO],
+              [L - 0.001, head(1.075, 0), LIN],
+              // uderzenie i czytanie tabeli bez obrotu (drżenie robi shake)
+              [L, punch(1, 0), EO],
+              // z ujęcia odznaki do tabeli: krótkie wygładzone przejście 0,18 s zamiast cięcia w jednej klatce
+              [L + 0.55, punch(1.012, 0), IO],
+              [L + 0.73, all(1, 0), LIN],
+              [Z - 0.5, all(0.985, 0), IO],
+              [Z, all(1, 0), EO],
+              [F, all(1, 0.3), BACK],
+              [F + 0.7, FULL, LIN],
+            ];
+          const fr = [
+            [0, FULL, LIN],
+            [L - 0.001, FULL, LIN],
+            [L, punch(1, 0), EO],
+            [L + 0.5, punch(1.012, 0), LIN],
+            [L + 0.501, FULL, LIN],
+          ];
+          // dociśnięcie przy zatrzaśnięciu każdej statystyki
+          for (let i = 0; i < R.length; i++) {
+            const t = S + i * ST + 0.86;
+            fr.push([t - 0.001, FULL, LIN], [t + 0.06, shot(540, 960 + 18, 1.025, 0), EO], [t + 0.36, FULL, LIN]);
+          }
+          // pasek ładowania: najazd na nagłówek ze statystykami w całości (dolny wiersz nie może wypaść z kadru)
+          fr.push([Z - 0.001, FULL, LIN], [Z, all(1, 0), EO], [F - 0.1, all(1, 0), BACK], [F + 0.6, FULL, LIN]);
+          return fr;
+        }
+
+        card.addEventListener("play", () => {
+          running.forEach((r) => r.cancel());
+          running = [];
+          const pth = path();
+          const total = pth[pth.length - 1][0];
+          running.push(
+            cam.animate(
+              pth.map(([t, tr, e]) => ({ transform: tr, offset: t / total, easing: e })),
+              { duration: total * 1000, fill: "both" },
+            ),
+          );
+        });
+      })();
+    </script>
+    <script src="base.js"></script>
+  </body>
+</html>

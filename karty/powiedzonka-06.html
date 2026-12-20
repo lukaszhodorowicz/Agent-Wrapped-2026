@@ -1,0 +1,580 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AI Wrapped: powiedzonka, anioł i diabeł</title>
+    <script>
+      (function () {
+        var d = new URLSearchParams(location.search).get("d");
+        document.write(
+          '<script src="' + (d ? "dane-" + d : "dane") + '.js"><\/script>',
+        );
+      })();
+    </script>
+    <link rel="stylesheet" href="fonts.css" />
+    <link rel="stylesheet" href="base.css" />
+    <style>
+      /* KARTA POWIEDZONKA, UKŁAD 6: „Ciemna i jasna strona mocy” (uklady.md, sekcja 6),
+   po poprawkach autora z 19.12.2026: procenty „anioł” i „diabeł/diablica”, bez dolnego podpisu.
+   Wzór „limonka z pazurem” (D-2026-12-19-02), dane z window.DANE.powiedzonka.
+   Adres:
+     ?p=1..6  kolor neonu (domyślnie 6, róż),
+     ?k=0..1  kamera (domyślnie 1),
+     ?d=nazwa plik danych dane-<nazwa>.js (dane-maly.js = mała, grzeczna użytkowniczka),
+     ?static  gotowy kadr bez animacji.
+
+   TREŚĆ: jasna strona: wielki procent anioła, pod nim „anioł”, pod spodem do trzech grzeczności z danych.
+   Ciemna strona: wielki procent diabła, pod nim „diabeł” („diablica”, gdy DANE.plec = "k"), pod spodem
+   do trzech przekleństw i obelg z danych. Anioł = G / (G + K + O) w całych procentach, diabeł = reszta
+   (razem zawsze 100). Innych tekstów na karcie nie ma.
+
+   RYSUNEK: karta przecięta ukośną granicą. Lewa strona jasna (neon, czarny druk), prawa ciemna
+   (czerń, neonowe liczby). Cała treść jest narysowana dwa razy, w warstwie jasnej (cała karta)
+   i ciemnej (przycięta do prawej strony granicy), więc wszystko, co przechodzi przez granicę,
+   zmienia kolor na jej linii. Granica stoi według procentów: pole ciemnej strony = 20% + 0,6 × procent
+   diabła (0% daje wąski klin w rogu, w którym stoi „0%”, 100% daje klin jasny). Strona z mniejszym
+   procentem jest klinem w górnym rogu, większa wypełnia dół karty.
+
+   ANIMACJA (ok. 5,6 s ruchu, potem kadr stoi):
+     0,25-1,1 s  ciemna strona wjeżdża z prawej, przestrzeliwuje i staje pionowo na środku;
+     0,85-1,0 s  słowa spadają, procenty wyskakują;
+     1,0-3,25 s  przeciąganie: granica buja się w obie strony, procenty biegną (mniejszy szybko na starcie,
+                 większy zrywem na końcu), 2,7-3,05 s granica stoi równo („wyrównują się chwilę”);
+     3,05-3,7 s  granica nagle przechyla się na cięższą stronę i staje według procentów,
+                 karta się trzęsie, większy procent podskakuje;
+     3,75-4,65 s małe słowa wyskakują po kolei, najpierw jasne, potem ciemne;
+     4,9 s       stopka.
+   KAMERA k=1: najazd na środek przy wjeździe ciemnej strony, w czasie przeciągania jazda od mniejszego
+     procentu do większego, w chwili przechyłu odskok do pełnego kadru z obrotem, lekki oddech
+     przy małych słowach, 5,6 s pełny kadr. k=0 bez kamery. */
+      .card {
+        --neon: #ff5fa8;
+        background: var(--neon);
+      }
+      .cam {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1080px;
+        height: 1920px;
+        transform-origin: 0 0;
+        will-change: transform;
+      }
+      .side {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+        background: var(--bg);
+        color: var(--fg);
+      }
+      .L {
+        --bg: var(--neon);
+        --fg: #0a0a0a;
+        --acc: #0a0a0a;
+        --num: #0a0a0a;
+        --muted: rgba(10, 10, 10, 0.74);
+        --line: rgba(0, 0, 0, 0.2);
+      }
+      .D {
+        --bg: #0a0a0a;
+        --fg: #fff;
+        --acc: var(--neon);
+        --num: var(--neon);
+        --muted: rgba(255, 255, 255, 0.66);
+        --line: rgba(255, 255, 255, 0.16);
+      }
+      .foot span:last-child {
+        color: var(--fg);
+        font-weight: 600;
+      }
+
+      /* Krawędź granicy: biały pasek wzdłuż linii, widoczny tylko w ruchu (błysk w chwili przechyłu) */
+      .edge {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1080px;
+        height: 1920px;
+        background: #fff;
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      /* Trzęsienie całej karty w chwili przechyłu */
+      .card.go {
+        animation: shake 0.34s linear 3.25s;
+      }
+      @keyframes shake {
+        0%,
+        100% {
+          translate: 0 0;
+          rotate: 0deg;
+        }
+        15% {
+          translate: -14px 8px;
+          rotate: -0.8deg;
+        }
+        35% {
+          translate: 11px -7px;
+          rotate: 0.6deg;
+        }
+        55% {
+          translate: -7px 4px;
+          rotate: -0.3deg;
+        }
+        75% {
+          translate: 4px -2px;
+        }
+      }
+
+      /* STRONY: procent, słowo i małe słowa, przyklejone do zewnętrznego brzegu swojej strony */
+      .blk {
+        position: absolute;
+        display: flex;
+        flex-direction: column;
+      }
+      .blk.slotT {
+        top: 176px;
+      }
+      .blk.slotB {
+        bottom: 156px;
+      }
+      .blk.alL {
+        left: 72px;
+        align-items: flex-start;
+      }
+      .blk.alR {
+        right: 72px;
+        align-items: flex-end;
+        text-align: right;
+      }
+      .blk > div {
+        width: max-content;
+        white-space: nowrap;
+      }
+      .num {
+        line-height: 0.86;
+        letter-spacing: -0.03em;
+        color: var(--num);
+      }
+      .bL .num {
+        font-size: var(--nfsL, 300px);
+      }
+      .bD .num {
+        font-size: var(--nfsD, 300px);
+      }
+      .num b {
+        display: inline-block;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+      }
+      .alL .num b {
+        transform-origin: 0 90%;
+      }
+      .alR .num b {
+        transform-origin: 100% 90%;
+      }
+      .lab {
+        margin-top: 10px;
+        line-height: 1.02;
+      }
+      .bL .lab {
+        font-size: var(--lfsL, 80px);
+      }
+      .bD .lab {
+        font-size: var(--lfsD, 80px);
+      }
+      .wds {
+        margin-top: 20px;
+        font-weight: 600;
+        color: var(--muted);
+      }
+      .bL .wds {
+        font-size: var(--wfsL, 40px);
+      }
+      .bD .wds {
+        font-size: var(--wfsD, 40px);
+      }
+      .wd {
+        display: inline-block;
+      }
+
+      /* WEJŚCIA (tylko pod .go; bez animacji karta jest gotowym kadrem) */
+      .go .lab {
+        animation: drop 0.8s linear var(--d) both;
+      }
+      @keyframes drop {
+        0% {
+          opacity: 0;
+          transform: translateY(-260px) rotate(-4deg);
+        }
+        45% {
+          opacity: 1;
+          transform: translateY(0) scale(1.04, 0.9);
+        }
+        62% {
+          transform: translateY(-26px) rotate(1deg);
+        }
+        80% {
+          transform: translateY(0) scale(1.02, 0.97);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      .go .num {
+        animation: pop 0.6s cubic-bezier(0.3, 1.5, 0.5, 1) 1s both;
+      }
+      .go .num.win b {
+        animation: bump 0.55s linear 3.25s both;
+      }
+      @keyframes bump {
+        0% {
+          transform: none;
+        }
+        30% {
+          transform: scale(1.16) rotate(-2deg);
+        }
+        60% {
+          transform: scale(0.95) rotate(1deg);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      .go .wd {
+        animation: wpop 0.5s cubic-bezier(0.3, 1.6, 0.5, 1)
+          calc(3.75s + var(--i) * 0.18s) both;
+      }
+      @keyframes wpop {
+        from {
+          opacity: 0;
+          transform: translateY(30px) scale(0.4) rotate(-12deg);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <div
+        class="card"
+        id="card"
+        title="Kliknij albo naciśnij R, żeby odtworzyć animację od początku"
+      >
+        <div class="cam" id="cam">
+          <div class="side L" id="L"></div>
+          <div class="side D" id="D"></div>
+          <i class="edge" id="edge"></i>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      (() => {
+        const $ = (id) => document.getElementById(id);
+        const q = new URLSearchParams(location.search),
+          card = $("card"),
+          cam = $("cam"),
+          LY = $("L"),
+          DY = $("D"),
+          edge = $("edge");
+        const D = window.DANE || {},
+          P = D.powiedzonka || {};
+        const esc = (s) =>
+          String(s == null ? "" : s).replace(
+            /[&<>"]/g,
+            (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
+          );
+
+        // Kolor neonu z zestawów serii; obie strony są zawsze takie same: neon z czarnym drukiem i czerń z neonem
+        const NEON = {
+          1: "#D6FF2E",
+          2: "#FF4FA3",
+          3: "#FF6A2B",
+          4: "#3FE0FF",
+          5: "#FFD60A",
+          6: "#FF5FA8",
+        };
+        const p = NEON[+q.get("p")] ? +q.get("p") : 6;
+        card.style.setProperty("--neon", NEON[p]);
+
+        // DANE: anioł = G / (G + K + O) w całych procentach, diabeł = reszta (razem zawsze 100)
+        const num = (v) => (isFinite(+v) ? +v : 0);
+        const G = num(P.G),
+          KO = num(P.K) + num(P.O);
+        const tot = G + KO;
+        const pA = tot > 0 ? Math.round((G / tot) * 100) : 50,
+          pD = 100 - pA;
+        const diabel = D.plec === "k" ? "diablica" : "diabeł";
+        const darkWins = pD > pA;
+        const top3 = (arr) =>
+          (arr || [])
+            .slice()
+            .sort((a, b) => num(b.liczba) - num(a.liczba))
+            .slice(0, 3)
+            .map((g) => g.tekst);
+        const maleL = top3(P.grzecznosci);
+        const maleD = top3([...(P.przeklenstwa || []), ...(P.obelgi || [])]);
+
+        // TREŚĆ (ta sama w obu warstwach)
+        const words = (arr, i0) =>
+          '<div class="wds">' +
+          arr
+            .map(
+              (w, i) =>
+                '<span class="wd" style="--i:' +
+                (i0 + i) +
+                '">' +
+                esc(w + (i < arr.length - 1 ? "," : "")) +
+                "</span>",
+            )
+            .join(" ") +
+          "</div>";
+        const sideL = darkWins ? "slotT alL" : "slotB alL";
+        const sideD = darkWins ? "slotB alR" : "slotT alR";
+        const tL = darkWins ? 0.85 : 1.0,
+          tD = darkWins ? 1.0 : 0.85;
+        const html =
+          '<i class="ln v" style="left: 48px"></i><i class="ln v" style="left: 1031px"></i>' +
+          '<i class="ln h" style="top: 126px"></i><i class="ln h" style="top: 1806px"></i>' +
+          '<div class="top in" style="--d: 0.05s"><b class="h"><i data-mark></i>AI Wrapped</b><span>#' +
+          esc(D.rok || "") +
+          "</span></div>" +
+          '<div class="blk bL ' + sideL + '">' +
+          '<div class="num h' + (darkWins ? "" : " win") + '"><b class="cL">' + pA + "%</b></div>" +
+          '<div class="lab h" style="--d:' + tL + 's">anioł</div>' +
+          (maleL.length ? words(maleL, 0) : "") +
+          "</div>" +
+          '<div class="blk bD ' + sideD + '">' +
+          '<div class="num h' + (darkWins ? " win" : "") + '"><b class="cD">' + pD + "%</b></div>" +
+          '<div class="lab h" style="--d:' + tD + 's">' + esc(diabel) + "</div>" +
+          (maleD.length ? words(maleD, 3) : "") +
+          "</div>" +
+          '<div class="foot in" style="--d: 4.9s"><span>' + esc(D.uzytkownik || "") + "</span></div>";
+        LY.innerHTML = html;
+        DY.innerHTML = html;
+        const all = (sel) => [...document.querySelectorAll(sel)];
+
+        // GRANICA: x(y) = bx - (y - 960) · tan(th); th > 0 = góra w prawo (jasny klin w lewym górnym rogu)
+        const TH = 34; // przy 34° w danych autora granica mija „#2026” na pasku górnym
+        const F = darkWins ? TH : -TH;
+        const TF = Math.tan((F * Math.PI) / 180);
+        // pole ciemnej strony według procentu diabła; 0% zostawia wąski klin
+        const vD = 0.2 + 0.6 * (pD / 100);
+        const darkArea = (bx, t) => {
+          let s = 0;
+          const N = 480,
+            dy = 1920 / N;
+          for (let i = 0; i < N; i++) {
+            const x = bx - ((i + 0.5) * dy - 960) * t;
+            s += Math.max(0, Math.min(1080, 1080 - x)) * dy;
+          }
+          return s / (1080 * 1920);
+        };
+        let lo = -6000,
+          hi = 7000;
+        for (let i = 0; i < 60; i++) {
+          const mid = (lo + hi) / 2;
+          if (darkArea(mid, TF) > vD) lo = mid;
+          else hi = mid;
+        }
+        const BX = (lo + hi) / 2;
+
+        const tanD = (th) => Math.tan((th * Math.PI) / 180);
+        const poly = (bx, th) => {
+          const t = tanD(th);
+          return (
+            "polygon(" + (bx + 1300 * t) + "px -340px, 4000px -340px, 4000px 2260px, " +
+            (bx - 1300 * t) + "px 2260px)"
+          );
+        };
+        // pasek krawędzi o szerokości 2w w poziomie, liczony tak samo jak brzeg ciemnej strony
+        const strip = (bx, th, w) => {
+          const t = tanD(th),
+            a = bx + 1300 * t,
+            b = bx - 1300 * t;
+          return (
+            "polygon(" + (a - w) + "px -340px, " + (a + w) + "px -340px, " +
+            (b + w) + "px 2260px, " + (b - w) + "px 2260px)"
+          );
+        };
+        DY.style.clipPath = poly(BX, F);
+        edge.style.clipPath = strip(BX, F, 5);
+
+        // UKŁAD: procent, słowo i małe słowa mieszczą się po swojej stronie granicy, z zapasem
+        const xb = (y) => BX - (y - 960) * TF;
+        const M = 40 / Math.cos((F * Math.PI) / 180); // ok. 40 px od linii, liczone prostopadle
+        const pos = (el) => {
+          let x = 0,
+            y = 0,
+            e = el;
+          while (e && e !== LY) {
+            x += e.offsetLeft;
+            y += e.offsetTop;
+            e = e.offsetParent;
+          }
+          return { x, y, w: el.offsetWidth, h: el.offsetHeight };
+        };
+        const fits = (el, light) => {
+          const r = pos(el),
+            a = xb(r.y),
+            b = xb(r.y + r.h);
+          return light ? r.x + r.w <= Math.min(a, b) - M : r.x >= Math.max(a, b) + M;
+        };
+        // każda strona osobno: najpierw maleje procent (do 140 px), potem słowo, na końcu małe słowa
+        function fitSide(cls, light, sfx) {
+          const b = LY.querySelector(cls);
+          const ok = () => [...b.children].every((e) => fits(e, light));
+          for (const wfs of [40, 36, 32]) {
+            card.style.setProperty("--wfs" + sfx, wfs + "px");
+            for (const lfs of [80, 72, 64, 56]) {
+              card.style.setProperty("--lfs" + sfx, lfs + "px");
+              for (let nfs = 300; nfs >= 140; nfs -= 4) {
+                card.style.setProperty("--nfs" + sfx, nfs + "px");
+                if (ok()) return true;
+              }
+            }
+          }
+          return false;
+        }
+        function layout() {
+          fitSide(".bL", true, "L");
+          fitSide(".bD", false, "D");
+        }
+        layout();
+        if (document.fonts) document.fonts.ready.then(layout);
+        window.__layout = layout;
+
+        // LICZNIKI: mniejszy procent biegnie szybko na starcie, większy dogania zrywem do chwili przechyłu.
+        // Zegar liczników to animacja granicy, więc liczby idą równo z ruchem granicy i z animacjami CSS.
+        let run = 0;
+        function counters(clock) {
+          const id = ++run;
+          const eo = (t) => 1 - Math.pow(1 - t, 3),
+            ei = (t) => t * t * t;
+          const list = [
+            { els: all(".cL"), to: pA, s: 1.0, e: darkWins ? 2.4 : 3.25, f: darkWins ? eo : ei },
+            { els: all(".cD"), to: pD, s: 1.0, e: darkWins ? 3.25 : 2.4, f: darkWins ? ei : eo },
+          ];
+          (function frame() {
+            if (id !== run) return;
+            const fin = clock.playState === "finished";
+            const t = fin ? 1e9 : (clock.currentTime || 0) / 1000;
+            for (const c of list) {
+              const k = Math.max(0, Math.min(1, (t - c.s) / (c.e - c.s)));
+              const txt = Math.round(c.to * c.f(k)) + "%";
+              c.els.forEach((e) => (e.textContent = txt));
+            }
+            if (!fin) requestAnimationFrame(frame);
+          })();
+        }
+
+        // RUCH GRANICY: [sekunda, bx, kąt th, sposób dojścia do następnego]
+        const EO = "cubic-bezier(.2,.8,.2,1)",
+          IO = "cubic-bezier(.6,0,.4,1)",
+          EI = "cubic-bezier(.7,0,.9,.4)",
+          BACK = "cubic-bezier(.3,1.4,.5,1)",
+          LIN = "linear";
+        const at = (k) => [540 + (BX - 540) * k, F * k];
+        const B = [
+          [0, 1700, 0, LIN],
+          [0.25, 1700, 0, EO],
+          [0.75, 470, 0, IO],
+          [0.95, 575, 0, IO],
+          [1.1, 540, 0, IO],
+          [1.35, 600, -6, IO],
+          [1.65, 480, 5, IO],
+          [1.95, 570, -3.5, IO],
+          [2.25, 515, 2, IO],
+          [2.5, 548, -0.8, IO],
+          [2.7, 540, 0, LIN],
+          [3.05, 540, 0, EI],
+          [3.25, ...at(1.12), EO],
+          [3.42, ...at(0.95), IO],
+          [3.58, ...at(1.02), IO],
+          [3.72, BX, F, LIN],
+        ];
+        const BT = B[B.length - 1][0];
+
+        /* KAMERA. shot(x, y, zoom, obrót) ustawia kamerę tak, żeby punkt (x, y) karty był na środku kadru. */
+        const K = q.has("k") ? +q.get("k") || 0 : 1;
+        const shot = (x, y, z, r = 0) =>
+          `translate(540px,960px) rotate(${r}deg) scale(${z}) translate(${-x}px,${-y}px)`;
+        const FULL = shot(540, 960, 1, 0);
+        const cx = (x, z) => Math.max(540 / z, Math.min(1080 - 540 / z, x));
+        const cy = (y, z) => Math.max(960 / z, Math.min(1920 - 960 / z, y));
+        function camPath() {
+          const c = (sel) => {
+            const r = pos(LY.querySelector(sel));
+            return [r.x + r.w / 2, r.y + r.h / 2];
+          };
+          const first = c(darkWins ? ".bL" : ".bD"),
+            second = c(darkWins ? ".bD" : ".bL");
+          const z = 1.28,
+            z1 = z * 1.03,
+            z2 = z * 1.05,
+            s = F > 0 ? 1 : -1;
+          return [
+            [0, shot(540, 960, 1.12, -1.2), EO],
+            [1.0, shot(cx(first[0], z), cy(first[1], z), z, -1.5 * s), LIN],
+            [1.95, shot(cx(first[0], z1), cy(first[1], z1), z1, -0.5 * s), IO],
+            [2.45, shot(cx(second[0], z), cy(second[1], z), z, 1.5 * s), LIN],
+            [3.05, shot(cx(second[0], z2), cy(second[1], z2), z2, 2 * s), BACK],
+            [3.45, shot(540, 960, 1, 2.2 * s), IO],
+            [3.95, FULL, LIN],
+            [4.3, FULL, EO],
+            [5.0, shot(540, 960, 1.035, 0), BACK],
+            [5.6, FULL, LIN],
+          ];
+        }
+
+        let running = [];
+        card.addEventListener("play", () => {
+          running.forEach((r) => r.cancel());
+          running = [];
+          running.push(
+            DY.animate(
+              B.map(([t, bx, th, e]) => ({ clipPath: poly(bx, th), offset: t / BT, easing: e })),
+              { duration: BT * 1000, fill: "both" },
+            ),
+            // krawędź: świeci w czasie przeciągania, błyska szerzej przy przechyle i gaśnie
+            edge.animate(
+              B.map(([t, bx, th, e]) => ({
+                clipPath: strip(bx, th, t > 3.1 && t < 3.5 ? 13 : 5),
+                offset: t / BT,
+                easing: e,
+              })),
+              { duration: BT * 1000, fill: "both" },
+            ),
+            edge.animate(
+              [
+                { opacity: 0, offset: 0 },
+                { opacity: 0, offset: 0.25 / 4.2 },
+                { opacity: 1, offset: 0.4 / 4.2 },
+                { opacity: 1, offset: 3.3 / 4.2 },
+                { opacity: 0, offset: 1 },
+              ],
+              { duration: 4200, fill: "both" },
+            ),
+          );
+          counters(running[0]);
+          if (K === 1) {
+            const pth = camPath(),
+              total = pth[pth.length - 1][0];
+            running.push(
+              cam.animate(
+                pth.map(([t, tr, e]) => ({ transform: tr, offset: t / total, easing: e })),
+                { duration: total * 1000, fill: "both" },
+              ),
+            );
+          }
+        });
+      })();
+    </script>
+    <script src="base.js"></script>
+  </body>
+</html>

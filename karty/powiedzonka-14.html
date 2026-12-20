@@ -1,0 +1,719 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AI Wrapped: powiedzonka, pierwsze słowa</title>
+    <script>
+      (function () {
+        var d = new URLSearchParams(location.search).get("d");
+        document.write(
+          '<script src="' + (d ? "dane-" + d : "dane") + '.js"><\/script>',
+        );
+      })();
+    </script>
+    <link rel="stylesheet" href="fonts.css" />
+    <link rel="stylesheet" href="base.css" />
+    <style>
+      /* KARTA POWIEDZONKA, UKŁAD 14 „PIERWSZE SŁOWA”. Wzór „limonka z pazurem” (D-2026-12-19-02), dane z window.DANE.powiedzonka.
+   Adres:
+     ?p=1..6  zestaw kolorów (domyślnie 2, róż; 5-6 jaskrawe odwrócone),
+     ?k=0..1  kamera (domyślnie 1; 0 = bez kamery),
+     ?d=nazwa plik danych dane-<nazwa>.js (np. ?d=maly),
+     ?static  gotowy kadr bez animacji.
+   Na karcie tylko zatwierdzone teksty układu 14 („Zwykle zaczynasz od:” i początki z wielokropkiem) i liczby z danych.
+   Wiersze: najwyżej cztery najczęstsze początki z DANE.powiedzonka.poczatki.
+
+   ANIMACJA WEJŚCIA (ruch ok. 6,5 s, potem kadr stoi):
+     0,1-0,9 s  maszyna do pisania wyskakuje od dołu i odbija się;
+     0,85-1,2 s kartka wjeżdża z wałka, gałki się kręcą;
+     1,2 s      maszyna wystukuje „Zwykle zaczynasz od:”; każda litera uderza w kartkę, klawisz mruga kolorem,
+                wózek z kartką przesuwa się w lewo; powrót karetki (dźwignia odskakuje), kartka idzie wiersz w górę;
+     2,8-5,9 s  cztery początki po kolei: słowa z wielokropkiem, skok tabulatora, liczba; dzwonek na końcu wiersza,
+                powrót karetki, kartka wiersz w górę; po ostatnim wierszu karta raz się trzęsie.
+   KAMERA k=1 „za głowicą”: start nisko, gdy maszyna wyskakuje; potem z bliska (zoom 1,45) jedzie za literą,
+     którą maszyna wybija, przy powrocie karetki odskakuje w lewo, kartka przesuwa się w górę przez kadr;
+     po ostatnim wierszu odjazd z odbiciem do pełnego kadru ok. 6,4 s. */
+      .card {
+        --bg: #0a0a0a;
+        --fg: #fff;
+        --acc: #ff4fa3;
+        --ink: #0a0a0a;
+        --muted: rgba(255, 255, 255, 0.56);
+        --line: rgba(255, 255, 255, 0.15);
+        --body: #1b1b1b;
+        --deck: #242424;
+        --platen: #303030;
+        --key: #2d2d2d;
+        --keyring: #3e3e3e;
+        --bar: #3a3a3a;
+        color: var(--fg);
+      }
+      .cam {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1080px;
+        height: 1920px;
+        transform-origin: 0 0;
+        will-change: transform;
+      }
+
+      /* MASZYNA: cała grupa wyskakuje od dołu */
+      .tw {
+        position: absolute;
+        inset: 0;
+        transform-origin: 50% 100%;
+      }
+      .go .tw {
+        animation: rise 0.8s linear 0.1s both;
+      }
+      @keyframes rise {
+        0% {
+          transform: translateY(860px);
+        }
+        50% {
+          transform: translateY(-34px) scale(1.02, 0.97);
+        }
+        68% {
+          transform: translateY(10px) scale(0.99, 1.02);
+        }
+        84% {
+          transform: translateY(-4px);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      /* wózek: kartka, wałek, gałki i dźwignia przesuwają się razem w poziomie */
+      .carriage {
+        position: absolute;
+        inset: 0;
+      }
+      .clip {
+        position: absolute;
+        left: 0;
+        top: 128px;
+        width: 1080px;
+        height: 1124px; /* do 1252 px: kartka znika za wałkiem */
+        overflow: hidden;
+      }
+      .paper {
+        position: absolute;
+        left: 132px;
+        top: 40px; /* 168 px karty */
+        width: 816px;
+        height: 1240px;
+        border-radius: 8px 8px 0 0;
+        background: var(--acc);
+        color: var(--ink);
+      }
+      .hd,
+      .row {
+        position: absolute;
+        left: 58px;
+        right: 58px;
+        white-space: nowrap;
+      }
+      .hd {
+        top: 56px;
+        height: 96px;
+        padding-top: 22px;
+        font-size: 58px;
+        line-height: 1;
+      }
+      .row {
+        height: 172px;
+        padding-top: 30px;
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 36px;
+        line-height: 1;
+      }
+      .ph {
+        font-size: 124px;
+        letter-spacing: -0.02em;
+      }
+      .nr {
+        font-size: 90px;
+        letter-spacing: -0.01em;
+        font-variant-numeric: tabular-nums;
+      }
+      /* litera z maszyny: lekko krzywo i nierówno, jak odbita czcionką */
+      .ch {
+        display: inline-block;
+        rotate: var(--r, 0deg);
+        translate: 0 var(--y, 0px);
+      }
+      .go .ch {
+        animation: strike 0.16s cubic-bezier(0.2, 0.8, 0.2, 1) var(--t, 0s)
+          both;
+      }
+      @keyframes strike {
+        0% {
+          opacity: 0;
+          transform: translateY(-18px) scale(1.3);
+        }
+        45% {
+          opacity: 1;
+          transform: translateY(3px) scale(0.93);
+        }
+        100% {
+          opacity: 1;
+          transform: none;
+        }
+      }
+
+      /* wałek z gałkami i dźwignia powrotu karetki */
+      .platen {
+        position: absolute;
+        left: 92px;
+        top: 1220px;
+        width: 896px;
+        height: 70px;
+        border-radius: 35px;
+        background: var(--platen);
+        overflow: hidden;
+      }
+      .platen::before {
+        content: "";
+        position: absolute;
+        left: 30px;
+        right: 30px;
+        top: 12px;
+        height: 10px;
+        border-radius: 5px;
+        background: rgba(255, 255, 255, 0.09);
+      }
+      .knob {
+        position: absolute;
+        top: 1207px;
+        width: 96px;
+        height: 96px;
+        border-radius: 50%;
+        background: var(--acc);
+      }
+      .knob::after {
+        content: "";
+        position: absolute;
+        left: 44px;
+        top: 8px;
+        width: 8px;
+        height: 34px;
+        border-radius: 4px;
+        background: var(--ink);
+      }
+      .knob.l {
+        left: 22px;
+      }
+      .knob.r {
+        left: 962px;
+      }
+      .lever {
+        position: absolute;
+        left: 85px;
+        top: 1196px;
+        width: 150px;
+        height: 20px;
+        border-radius: 10px;
+        background: var(--acc);
+        transform-origin: 10px 10px;
+        rotate: -118deg;
+      }
+      .lever::after {
+        content: "";
+        position: absolute;
+        right: -14px;
+        top: -9px;
+        width: 38px;
+        height: 38px;
+        border-radius: 50%;
+        background: var(--acc);
+      }
+      /* dzwonek: błysk na końcu linii pisania, tuż za prawym brzegiem kartki */
+      .bell {
+        position: absolute;
+        left: 950px;
+        top: 1080px;
+        width: 130px;
+        height: 130px;
+        opacity: 0;
+        pointer-events: none;
+      }
+      .bell path {
+        stroke: var(--acc);
+        stroke-width: 10;
+        stroke-linecap: round;
+        fill: none;
+      }
+
+      /* korpus maszyny: pokrywa z kosz czcionek i szpulami, klawisze */
+      .body {
+        position: absolute;
+        left: 70px;
+        top: 1290px;
+        width: 940px;
+        height: 492px;
+        border-radius: 26px 26px 56px 56px;
+        background: var(--body);
+      }
+      .deck {
+        position: absolute;
+        left: 40px;
+        right: 40px;
+        top: 0;
+        height: 118px;
+        border-radius: 0 0 26px 26px;
+        background: var(--deck);
+      }
+      .spool {
+        position: absolute;
+        top: 6px;
+        width: 104px;
+        height: 104px;
+        border-radius: 50%;
+        background: var(--platen);
+        display: grid;
+        place-items: center;
+      }
+      .spool::after {
+        content: "";
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        border: 8px solid color-mix(in srgb, var(--acc) 55%, var(--platen));
+        background: var(--ink);
+      }
+      .basket {
+        position: absolute;
+        left: 290px;
+        top: 0;
+        width: 280px;
+        height: 118px;
+      }
+      .basket line {
+        stroke: var(--bar);
+        stroke-width: 6;
+        stroke-linecap: round;
+      }
+      .guide {
+        position: absolute;
+        left: 410px;
+        top: 0;
+        width: 40px;
+        height: 22px;
+        border-radius: 0 0 8px 8px;
+        background: var(--acc);
+      }
+      .key {
+        position: absolute;
+        width: 62px;
+        height: 62px;
+        margin: -31px 0 0 -31px;
+        border-radius: 50%;
+        background: var(--key);
+        border: 6px solid var(--keyring);
+      }
+      .key.sp {
+        width: 420px;
+        height: 40px;
+        margin: -20px 0 0 -210px;
+        border-radius: 20px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <div
+        class="card"
+        id="card"
+        title="Kliknij albo naciśnij R, żeby odtworzyć animację od początku"
+      >
+        <div class="cam" id="cam">
+          <i class="ln v" style="left: 48px"></i
+          ><i class="ln v" style="left: 1031px"></i>
+          <i class="ln h" style="top: 126px"></i
+          ><i class="ln h" style="top: 1806px"></i>
+
+          <div class="top in" style="--d: 0.05s">
+            <b class="h"><i data-mark></i>AI Wrapped</b><span id="year"></span>
+          </div>
+
+          <div class="tw" id="tw">
+            <div class="body" id="body">
+              <div class="deck">
+                <div class="spool" style="left: 70px"></div>
+                <div class="spool" style="left: 686px"></div>
+                <svg class="basket" id="basket" viewBox="0 0 280 118"></svg>
+                <div class="guide"></div>
+              </div>
+            </div>
+            <div class="carriage" id="carriage">
+              <div class="clip">
+                <div class="paper" id="paper">
+                  <div class="hd h" id="hd"></div>
+                </div>
+              </div>
+              <div class="lever" id="lever"></div>
+              <div class="platen"></div>
+              <div class="knob l" id="knobL"></div>
+              <div class="knob r" id="knobR"></div>
+              <svg class="bell" id="bell" viewBox="0 0 130 130">
+                <path d="M28 46 L62 14 M36 72 L92 72 M28 98 L62 126" />
+              </svg>
+            </div>
+          </div>
+
+          <div class="foot in" style="--d: 0.4s">
+            <span id="user"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      (() => {
+        const $ = (id) => document.getElementById(id);
+        const q = new URLSearchParams(location.search),
+          card = $("card"),
+          cam = $("cam");
+        const D = window.DANE || {},
+          PW = D.powiedzonka || {};
+
+        // Zestawy kolorów: 1-4 ciemne (czarne tło i neon), 5-6 jaskrawe (neonowe tło, czarna kartka). Domyślnie 2.
+        const NEON = {
+          1: "#D6FF2E",
+          2: "#FF4FA3",
+          3: "#FF6A2B",
+          4: "#3FE0FF",
+          5: "#FFD60A",
+          6: "#FF5FA8",
+        };
+        const p = NEON[+q.get("p")] ? +q.get("p") : 2,
+          neon = NEON[p];
+        const ACC = p >= 5 ? "#0A0A0A" : neon;
+        const mix = (a, b) => `color-mix(in srgb, ${neon} ${a}%, ${b})`;
+        const vars =
+          p >= 5
+            ? {
+                bg: neon,
+                fg: "#0A0A0A",
+                acc: "#0A0A0A",
+                ink: neon,
+                muted: "rgba(0,0,0,.75)",
+                line: "rgba(0,0,0,.22)",
+                body: mix(64, "#000"),
+                deck: mix(56, "#000"),
+                platen: mix(40, "#000"),
+                key: mix(46, "#000"),
+                keyring: mix(34, "#000"),
+                bar: mix(38, "#000"),
+              }
+            : { acc: neon };
+        for (const k in vars) card.style.setProperty("--" + k, vars[k]);
+
+        const K = q.has("k") ? +q.get("k") || 0 : 1;
+        const NB = "\u00a0";
+        const fmt = (n) =>
+          n >= 10000 ? String(n).replace(/\B(?=(\d{3})+$)/g, NB) : String(n);
+
+        $("year").textContent = "#" + (D.rok || "");
+        $("user").textContent = D.uzytkownik || "";
+
+        // los z ziarnem: litery krzywe zawsze tak samo
+        let seed = 7;
+        const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
+        const chars = (s, el) =>
+          [...s].map((c) => {
+            const sp = document.createElement("span");
+            sp.className = "ch";
+            sp.textContent = c === " " ? NB : c;
+            sp.style.setProperty("--r", (rnd() * 1.4).toFixed(2) + "deg");
+            sp.style.setProperty("--y", (rnd() * 2.4).toFixed(1) + "px");
+            el.appendChild(sp);
+            return sp;
+          });
+
+        // WIERSZE: nagłówek i najwyżej cztery najczęstsze początki
+        const paper = $("paper");
+        const ROW_TOP = 200,
+          ROW_H = 172;
+        const lines = [{ el: $("hd"), ph: chars("Zwykle zaczynasz od:", $("hd")), nr: [], b: 152 }];
+        const pocz = (PW.poczatki || [])
+          .filter((x) => x && x.tekst)
+          .slice()
+          .sort((a, b) => (+b.liczba || 0) - (+a.liczba || 0))
+          .slice(0, 4);
+        pocz.forEach((x, i) => {
+          const row = document.createElement("div");
+          row.className = "row h";
+          row.style.top = ROW_TOP + i * ROW_H + "px";
+          const ph = document.createElement("span"),
+            nr = document.createElement("span");
+          ph.className = "ph";
+          nr.className = "nr";
+          row.append(ph, nr);
+          paper.appendChild(row);
+          lines.push({
+            el: row,
+            ph: chars(String(x.tekst).trim() + "…", ph),
+            nr: chars(fmt(+x.liczba || 0), nr),
+            b: ROW_TOP + (i + 1) * ROW_H,
+          });
+        });
+
+        // POŁOŻENIE KARTKI: linia, którą maszyna pisze, kończy się tuż nad wałkiem (Y_B w karcie).
+        // Kadr końcowy: po ostatnim powrocie karetki kartka stoi w miejscu z CSS (przesunięcie 0 przy 4 wierszach).
+        const PAPER_TOP = 168,
+          Y_B = 1228; // dół linii pisania: przy czterech wierszach kartka kończy w miejscu z CSS
+        const off = (b) => Y_B - (PAPER_TOP + b);
+        const offs = lines.map((L) => off(L.b));
+        offs.push(off(lines[lines.length - 1].b + ROW_H));
+        const FINAL = offs[offs.length - 1];
+        paper.style.transform = "translateY(" + FINAL + "px)";
+        const HIDDEN = 1262 - PAPER_TOP;
+
+        // UKŁAD: wszystkie początki w jednej wielkości, każdy wiersz mieści się w kartce (próg 64 px)
+        function layout() {
+          const rows = lines.slice(1);
+          if (!rows.length) return;
+          const phs = rows.map((L) => L.el.querySelector(".ph")),
+            nrs = rows.map((L) => L.el.querySelector(".nr"));
+          phs.forEach((e) => (e.style.fontSize = "124px"));
+          nrs.forEach((e) => (e.style.fontSize = "90px"));
+          const inner = rows[0].el.clientWidth - 36;
+          let s = 1;
+          rows.forEach((L, i) => {
+            const w = phs[i].scrollWidth + nrs[i].scrollWidth;
+            if (w > inner) s = Math.min(s, inner / w);
+          });
+          s = Math.max(64 / 124, s);
+          phs.forEach((e) => (e.style.fontSize = Math.floor(124 * s) + "px"));
+          nrs.forEach((e) => (e.style.fontSize = Math.floor(90 * s) + "px"));
+        }
+        layout();
+        if (document.fonts) document.fonts.ready.then(layout);
+
+        // KLAWIATURA: trzy rzędy okrągłych klawiszy i spacja (położenia w układzie korpusu)
+        const body = $("body"),
+          keys = [];
+        [
+          [11, 120, 190],
+          [10, 155, 274],
+          [9, 190, 358],
+        ].forEach(([n, x0, y]) => {
+          for (let i = 0; i < n; i++) {
+            const k = document.createElement("i");
+            k.className = "key";
+            k.style.left = x0 + i * 70 + "px";
+            k.style.top = y + "px";
+            body.appendChild(k);
+            keys.push(k);
+          }
+        });
+        const space = document.createElement("i");
+        space.className = "key sp";
+        space.style.left = "470px";
+        space.style.top = "430px";
+        body.appendChild(space);
+        // kosz czcionek: wachlarz dźwigni nad klawiaturą
+        $("basket").innerHTML = Array.from({ length: 19 }, (_, i) => {
+          const a = Math.PI * (1.08 + (i / 18) * 0.84),
+            cx = 140,
+            cy = 128;
+          return `<line x1="${(cx + Math.cos(a) * 52).toFixed(1)}" y1="${(cy + Math.sin(a) * 52).toFixed(1)}" x2="${(cx + Math.cos(a) * 112).toFixed(1)}" y2="${(cy + Math.sin(a) * 112).toFixed(1)}"/>`;
+        }).join("");
+        const keyFor = (c) => {
+          if (c === NB || c === " ") return space;
+          if (/\d/.test(c)) return keys[(+c + 9) % 10];
+          let h = 0;
+          for (const ch of c.toLowerCase()) h = (h * 31 + ch.charCodeAt(0)) % 997;
+          return keys[11 + (h % 19)];
+        };
+
+        // OŚ CZASU: każda litera ma swoją chwilę uderzenia; wózek, kartka, dzwonek i dźwignia liczone z tych chwil
+        const DT_H = 0.028,
+          DT_P = 0.04,
+          DT_N = 0.045,
+          STEP_H = 2,
+          STEP_P = 4,
+          TAB = 22;
+        const EO = "cubic-bezier(.2,.8,.2,1)",
+          IO = "cubic-bezier(.6,0,.4,1)",
+          BACK = "cubic-bezier(.3,1.4,.5,1)",
+          LIN = "linear";
+        let t = 1.22,
+          x = 0;
+        const carr = [[0, 0, LIN]],
+          paperK = [
+            [0, HIDDEN, LIN],
+            [0.85, HIDDEN, EO],
+            [1.18, offs[0], LIN],
+          ],
+          knobK = [
+            [0, 0, LIN],
+            [0.85, 0, EO],
+            [1.18, 160, LIN],
+          ],
+          presses = [],
+          bells = [],
+          rets = [];
+        let ang = 160;
+        const step = (tt, nx) => {
+          carr.push([tt, x, EO], [tt + 0.018, nx, LIN]);
+          x = nx;
+        };
+        lines.forEach((L, k) => {
+          const isH = k === 0;
+          L.ph.forEach((c) => {
+            c._t = t;
+            c._cx = x;
+            c.style.setProperty("--t", t.toFixed(3) + "s");
+            presses.push([t, keyFor(c.textContent)]);
+            step(t, x - (isH ? STEP_H : STEP_P));
+            t += isH ? DT_H : DT_P;
+          });
+          if (L.nr.length) {
+            t += 0.05; // skok tabulatora
+            step(t, x - TAB);
+            t += 0.06;
+            L.nr.forEach((c) => {
+              c._t = t;
+              c._cx = x;
+              c.style.setProperty("--t", t.toFixed(3) + "s");
+              presses.push([t, keyFor(c.textContent)]);
+              step(t, x - STEP_P);
+              t += DT_N;
+            });
+            bells.push(t);
+          }
+          // powrót karetki i przesuw kartki o wiersz w górę
+          const tr = t + (L.nr.length ? 0.1 : 0.05);
+          rets.push(tr);
+          carr.push([tr, x, IO], [tr + 0.2, 12, EO], [tr + 0.3, 0, LIN]);
+          x = 0;
+          paperK.push([tr + 0.04, offs[k], BACK], [tr + 0.3, offs[k + 1], LIN]);
+          knobK.push([tr + 0.04, ang, EO], [tr + 0.3, (ang += 60), LIN]);
+          t = tr + 0.3;
+        });
+        const tEnd = t; // kartka stoi w kadrze końcowym
+
+        /* KAMERA. shot(x, y, zoom, obrót) ustawia kamerę tak, żeby punkt (x, y) karty był na środku kadru. */
+        const shot = (sx, sy, z, r = 0) =>
+          `translate(540px,960px) rotate(${r}deg) scale(${z}) translate(${-sx}px,${-sy}px)`;
+        const cy = (y, z) => Math.max(960 / z, Math.min(1920 - 960 / z, y));
+        const FULL = shot(540, 960, 1, 0);
+        // k=1 „za głowicą”: start nisko, gdy maszyna wyskakuje; potem kamera jedzie za literą, którą maszyna
+        // właśnie wybija (na końcu wiersza widać dzwonek), przy powrocie karetki odskakuje w lewo jak wózek
+        // (widać dźwignię), a kartka przesuwa się w górę przez kadr; po ostatnim wierszu odjazd z odbiciem.
+        const Z = 1.45,
+          CY = cy(1110, Z);
+        const cxc = (v) => Math.max(540 / Z, Math.min(1080 - 540 / Z, v));
+        const charX = (c) => {
+          let x0 = 0,
+            e = c;
+          while (e && e !== paper) {
+            x0 += e.offsetLeft;
+            e = e.offsetParent;
+          }
+          return 132 + x0 + c.offsetWidth / 2;
+        };
+        const camPath = () => {
+          const pts = [
+            [0, shot(540, cy(1300, 1.2), 1.2, -2.5), EO],
+            [0.95, shot(540, cy(1150, 1.3), 1.3, 0), IO],
+          ];
+          lines.forEach((L, k) => {
+            let last = null;
+            L.ph.concat(L.nr).forEach((c) => {
+              // litera stoi na prawo od środka kadru: widać, co już wystukane
+              last = shot(cxc(charX(c) + c._cx - 150), CY, Z, 0);
+              pts.push([c._t, last, LIN]);
+            });
+            if (k < lines.length - 1) pts.push([rets[k], last, IO]);
+            else pts.push([rets[k], last, BACK], [rets[k] + 0.8, FULL, LIN]);
+          });
+          return pts;
+        };
+
+        let running = [];
+        const track = (el, pts, prop) => {
+          const total = pts[pts.length - 1][0];
+          return el.animate(
+            pts.map(([tt, v, e]) => ({ [prop]: v, offset: tt / total, easing: e })),
+            { duration: total * 1000, fill: "both" },
+          );
+        };
+        card.addEventListener("play", () => {
+          running.forEach((a) => a.cancel());
+          running = [];
+          const A = (a) => running.push(a);
+          A(track($("carriage"), carr.map(([tt, v, e]) => [tt, `translateX(${v}px)`, e]), "transform"));
+          A(track(paper, paperK.map(([tt, v, e]) => [tt, `translateY(${v}px)`, e]), "transform"));
+          ["knobL", "knobR"].forEach((id) =>
+            A(track($(id), knobK.map(([tt, v, e]) => [tt, `rotate(${v}deg)`, e]), "transform")),
+          );
+          // klawisz mruga kolorem i ugina się pod palcem
+          presses.forEach(([tt, k]) =>
+            A(
+              k.animate(
+                [
+                  { transform: "none" },
+                  { transform: "translateY(7px) scale(.92)", background: ACC, borderColor: ACC, offset: 0.3 },
+                  { transform: "none" },
+                ],
+                { duration: 170, delay: tt * 1000 },
+              ),
+            ),
+          );
+          // dzwonek na końcu wiersza: błysk przy gałce, gałka podskakuje
+          bells.forEach((tt) => {
+            A(
+              $("bell").animate(
+                [
+                  { opacity: 0, transform: "scale(.5)" },
+                  { opacity: 1, transform: "scale(1.1)", offset: 0.3 },
+                  { opacity: 0, transform: "scale(1.3)" },
+                ],
+                { duration: 380, delay: tt * 1000, easing: "ease-out" },
+              ),
+            );
+            A(
+              $("knobR").animate(
+                [{ scale: "1" }, { scale: "1.16", offset: 0.35 }, { scale: "1" }],
+                { duration: 300, delay: tt * 1000 },
+              ),
+            );
+          });
+          // dźwignia powrotu karetki odskakuje
+          rets.forEach((tt) =>
+            A(
+              $("lever").animate(
+                [{ rotate: "-118deg" }, { rotate: "-92deg", offset: 0.35 }, { rotate: "-118deg" }],
+                { duration: 320, delay: tt * 1000, easing: "ease-out" },
+              ),
+            ),
+          );
+          // ostatni powrót karetki trzęsie całą kartą
+          if (rets.length > 1)
+            A(
+              card.animate(
+                [
+                  { translate: "0 0", rotate: "0deg" },
+                  { translate: "-12px 7px", rotate: "-0.7deg", offset: 0.15 },
+                  { translate: "10px -6px", rotate: "0.6deg", offset: 0.35 },
+                  { translate: "-7px 4px", rotate: "-0.3deg", offset: 0.55 },
+                  { translate: "4px -2px", rotate: "0deg", offset: 0.75 },
+                  { translate: "0 0", rotate: "0deg" },
+                ],
+                { duration: 300, delay: (rets[rets.length - 1] + 0.2) * 1000 },
+              ),
+            );
+          if (K === 1) A(track(cam, camPath(), "transform"));
+        });
+      })();
+    </script>
+    <script src="base.js"></script>
+  </body>
+</html>

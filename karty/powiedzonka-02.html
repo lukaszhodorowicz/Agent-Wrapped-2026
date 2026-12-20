@@ -1,0 +1,704 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AI Wrapped: powiedzonka, lista przebojów</title>
+    <script>
+      (function () {
+        var d = new URLSearchParams(location.search).get("d");
+        document.write(
+          '<script src="' + (d ? "dane-" + d : "dane") + '.js"><\/script>',
+        );
+      })();
+    </script>
+    <link rel="stylesheet" href="fonts.css" />
+    <link rel="stylesheet" href="base.css" />
+    <style>
+      /* KARTA POWIEDZONKA, układ 2 „Lista przebojów” [G]. Wzór „limonka z pazurem” (D-2026-12-19-02).
+   Dane: window.DANE.powiedzonka.zwroty (5 największych), DANE.rok, DANE.uzytkownik.
+   Adres:
+     ?p=1..6  zestaw kolorów (domyślnie 2, róż; 5-6 jaskrawe odwrócone),
+     ?k=0..1  kamera (domyślnie 1; 0 = bez kamery),
+     ?d=nazwa plik danych dane-<nazwa>.js,
+     ?static  gotowy kadr bez animacji.
+   Na karcie: nagłówek „Notowanie: jak mówisz do agenta”, pięć wierszy „numer. zwrot liczba”,
+   w rogu panelu znak serii. Paski pod wierszami 2-5 mają długość
+   liczby względem pierwszego miejsca; panel pierwszego miejsca to pełne 100%.
+   Liczby do 9999 bez odstępu („3004”), od 10 000 z twardą spacją.
+
+   ANIMACJA WEJŚCIA (ok. 6,6 s, potem kadr stoi):
+     0,2 s       „Notowanie:” wbija się jak pieczątka, słowa „jak mówisz do agenta” wyskakują po kolei;
+     1,1-2,9 s   wiersze wjeżdżają od 5. do 2. miejsca z poślizgiem z prawej, co 0,4 s; numer obraca się
+                 jak moneta, pasek strzela z lewej z odbiciem, liczba leci od zera;
+     3,0 s       panel pierwszego miejsca spada z góry, ugina się i odbija; „1.” kręci się jak moneta,
+                 zwrot wbija się z hukiem, kapsuła z liczbą wjeżdża z poślizgiem, liczba przestrzeliwuje do 130%;
+     5,2 s       błysk: smuga światła przez panel i fala od krawędzi;
+     5,4 s       znak serii wkręca się w róg panelu, karta się trzęsie; 5,9 s stopka.
+   KAMERA (warstwa .cam, ujęcie = shot(x, y, zoom, obrót)):
+     k=1 „Odliczanie” (domyślne, zoom 1,12-1,13, żeby wiersze zostały w całości): lekko z bliska na nagłówek,
+         zjazd na dół do 5. miejsca, kamera wznosi się razem z wierszami, wraca na panel, gdy spada,
+         przechył przy znaku serii, odjazd z odbiciem do pełnego kadru w 6,35 s.
+     k=0 bez kamery. */
+      .card {
+        --bg: #0a0a0a;
+        --fg: #fff;
+        --acc: #ff4fa3;
+        --ink: #0a0a0a;
+        --muted: rgba(255, 255, 255, 0.56);
+        --line: rgba(255, 255, 255, 0.15);
+        --track: rgba(255, 255, 255, 0.1);
+        --btnfg: #fff;
+        --th: 0.2s;
+        --tp: 3s;
+        --tf: 5.2s;
+        --tb: 5.4s;
+        --tft: 5.9s;
+        color: var(--fg);
+      }
+      .cam {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1080px;
+        height: 1920px;
+        transform-origin: 0 0;
+        will-change: transform;
+      }
+
+      /* Trzęsienie całej karty: lekko, gdy panel ląduje, mocniej, gdy wkręca się znak serii */
+      .card.go {
+        animation:
+          shake 0.26s linear calc(var(--tp) + 0.42s),
+          shake 0.34s linear calc(var(--tb) + 0.22s);
+      }
+      @keyframes shake {
+        0%,
+        100% {
+          translate: 0 0;
+          rotate: 0deg;
+        }
+        15% {
+          translate: -12px 7px;
+          rotate: -0.7deg;
+        }
+        35% {
+          translate: 10px -6px;
+          rotate: 0.6deg;
+        }
+        55% {
+          translate: -7px 4px;
+          rotate: -0.3deg;
+        }
+        75% {
+          translate: 4px -2px;
+        }
+      }
+
+      /* NAGŁÓWEK */
+      .head {
+        position: absolute;
+        left: 72px;
+        right: 72px;
+        top: 166px;
+        font-size: 84px;
+        line-height: 1.04;
+        letter-spacing: -0.012em;
+        color: var(--fg);
+      }
+      .head .hn {
+        display: inline-block;
+        color: var(--acc);
+        transform-origin: 0 60%;
+      }
+      .head .w {
+        display: inline-block;
+      }
+      .go .head .hn {
+        animation: stamp 0.42s linear var(--th) both;
+      }
+      .go .head .w {
+        animation: wup 0.5s cubic-bezier(0.3, 1.5, 0.5, 1)
+          calc(var(--th) + 0.35s + var(--i) * 0.09s) both;
+      }
+      @keyframes stamp {
+        0% {
+          opacity: 0;
+          transform: scale(2.4) rotate(-8deg);
+        }
+        60% {
+          opacity: 1;
+          transform: scale(0.92) rotate(1deg);
+        }
+        100% {
+          opacity: 1;
+          transform: none;
+        }
+      }
+      @keyframes wup {
+        from {
+          opacity: 0;
+          transform: translateY(70px) rotate(4deg);
+        }
+      }
+
+      /* PANEL PIERWSZEGO MIEJSCA: spada z góry, ugina się i odbija */
+      .panel {
+        top: 380px;
+        height: 560px;
+        transform-origin: 50% 100%;
+      }
+      .go .panel {
+        animation: drop 0.95s linear var(--tp) both;
+      }
+      @keyframes drop {
+        0% {
+          transform: translateY(-1000px) rotate(-7deg);
+        }
+        45% {
+          transform: translateY(0) rotate(0) scale(1.05, 0.88);
+        }
+        60% {
+          transform: translateY(-46px) rotate(1.6deg) scale(0.97, 1.05);
+        }
+        76% {
+          transform: translateY(0) scale(1.03, 0.95);
+        }
+        88% {
+          transform: translateY(-10px) scale(0.99, 1.01);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      .rk1 {
+        position: absolute;
+        left: 52px;
+        top: 46px;
+        font-size: 150px;
+        line-height: 0.86;
+        letter-spacing: -0.03em;
+      }
+      .go .rk1 {
+        animation: coin 0.9s cubic-bezier(0.2, 0.8, 0.2, 1)
+          calc(var(--tp) + 0.45s) both;
+      }
+      @keyframes coin {
+        from {
+          transform: rotateY(900deg) scale(0.2);
+        }
+      }
+      .ph1 {
+        position: absolute;
+        left: 52px;
+        right: 52px;
+        top: 186px;
+        font-size: 200px;
+        line-height: 0.86;
+        letter-spacing: -0.03em;
+        white-space: nowrap;
+        transform-origin: 15% 60%;
+      }
+      .go .ph1 {
+        animation: bam 0.5s linear calc(var(--tp) + 0.55s) both;
+      }
+      @keyframes bam {
+        0% {
+          opacity: 0;
+          transform: scale(2.6) rotate(-10deg);
+        }
+        55% {
+          opacity: 1;
+          transform: scale(0.9) rotate(3deg);
+        }
+        78% {
+          transform: scale(1.06) rotate(-1deg);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      /* kapsuła z liczbą: wjeżdża z poślizgiem */
+      .panel .cap {
+        position: absolute;
+        left: 52px;
+        bottom: 44px;
+        height: 104px;
+        border-radius: 52px;
+        padding: 0 13px 0 42px;
+        gap: 30px;
+        color: var(--btnfg);
+      }
+      .cap b {
+        font-size: 66px;
+        line-height: 1;
+        letter-spacing: -0.012em;
+        font-variant-numeric: tabular-nums;
+      }
+      .panel .cap > i {
+        width: 78px;
+        height: 78px;
+      }
+      .cap .arrow {
+        width: 40px;
+        height: 40px;
+      }
+      .go .panel .cap {
+        animation: skid 0.6s linear calc(var(--tp) + 0.75s) both;
+      }
+      @keyframes skid {
+        0% {
+          transform: translateX(-900px) skewX(-24deg);
+        }
+        62% {
+          transform: translateX(22px) skewX(10deg);
+        }
+        82% {
+          transform: translateX(-8px) skewX(-4deg);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      .go .cap > i {
+        animation: spin 0.7s cubic-bezier(0.2, 0.8, 0.2, 1)
+          calc(var(--tp) + 1.15s) both;
+      }
+      @keyframes spin {
+        from {
+          transform: rotate(-540deg);
+        }
+      }
+      /* błysk: smuga światła przez panel i fala od krawędzi */
+      .panel::after,
+      .panel::before {
+        content: "";
+        position: absolute;
+        pointer-events: none;
+        opacity: 0;
+      }
+      .panel::after {
+        inset: 0;
+        border-radius: 48px;
+        background: linear-gradient(
+          105deg,
+          transparent 30%,
+          rgba(255, 255, 255, 0.85) 50%,
+          transparent 70%
+        );
+        background-size: 300% 100%;
+        background-position: 100% 0;
+        background-repeat: no-repeat;
+      }
+      .panel::before {
+        inset: -4px;
+        border-radius: 52px;
+        border: 6px solid var(--acc);
+      }
+      .go .panel::after {
+        animation: shine 0.75s ease-in-out var(--tf) both;
+      }
+      .go .panel::before {
+        animation: ring 0.8s ease-out calc(var(--tf) + 0.05s) both;
+      }
+      @keyframes shine {
+        0% {
+          opacity: 1;
+          background-position: 100% 0;
+        }
+        85% {
+          opacity: 1;
+        }
+        100% {
+          opacity: 0;
+          background-position: 0 0;
+        }
+      }
+      @keyframes ring {
+        0% {
+          opacity: 1;
+          transform: scale(1);
+        }
+        100% {
+          opacity: 0;
+          transform: scale(1.07, 1.22);
+        }
+      }
+      /* znak serii w rogu panelu: wkręca się jak moneta */
+      .mk {
+        right: 34px;
+        top: 34px;
+      }
+      .go .mk {
+        animation: coinin 1s cubic-bezier(0.2, 0.8, 0.2, 1) var(--tb) both;
+      }
+      /* jak coin, ale przed startem niewidoczny (bez kropki w rogu, zanim się wkręci) */
+      @keyframes coinin {
+        0% {
+          opacity: 0;
+          transform: rotateY(900deg) scale(0.2);
+        }
+        1% {
+          opacity: 1;
+        }
+        100% {
+          opacity: 1;
+          transform: none;
+        }
+      }
+
+      /* WIERSZE 2-5: numer, zwrot, liczba; pod spodem pasek długości liczby */
+      .row {
+        position: absolute;
+        left: 72px;
+        width: 936px;
+      }
+      .rl {
+        display: flex;
+        align-items: baseline;
+        font-size: 76px;
+        line-height: 1;
+      }
+      .rk {
+        flex: none;
+        width: 128px;
+        color: var(--acc);
+        letter-spacing: -0.012em;
+      }
+      .ph {
+        flex: 1;
+        min-width: 0;
+        white-space: nowrap;
+        letter-spacing: -0.012em;
+      }
+      .ct {
+        flex: none;
+        margin-left: 24px;
+        text-align: right;
+        letter-spacing: -0.012em;
+        font-variant-numeric: tabular-nums;
+      }
+      .tr {
+        margin-top: 30px;
+        height: 18px;
+        border-radius: 9px;
+        background: var(--track);
+      }
+      .tr i {
+        display: block;
+        height: 100%;
+        border-radius: 9px;
+        background: var(--acc);
+        transform-origin: 0 50%;
+      }
+      .go .row {
+        animation: rowin 0.58s linear var(--t) both;
+      }
+      .go .rk {
+        display: inline-block;
+        animation: coin 0.8s cubic-bezier(0.2, 0.8, 0.2, 1)
+          calc(var(--t) + 0.2s) both;
+      }
+      .go .tr i {
+        animation: grow 0.75s cubic-bezier(0.3, 1.35, 0.5, 1)
+          calc(var(--t) + 0.22s) both;
+      }
+      @keyframes rowin {
+        0% {
+          opacity: 0;
+          transform: translateX(1100px) skewX(-18deg);
+        }
+        55% {
+          opacity: 1;
+          transform: translateX(-34px) skewX(6deg);
+        }
+        75% {
+          transform: translateX(12px) skewX(-2deg);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      @keyframes grow {
+        from {
+          transform: scaleX(0);
+        }
+      }
+
+      .foot span:last-child {
+        color: var(--fg);
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <div
+        class="card"
+        id="card"
+        title="Kliknij albo naciśnij R, żeby odtworzyć animację od początku"
+      >
+        <div class="cam" id="cam">
+          <i class="ln v" style="left: 48px"></i
+          ><i class="ln v" style="left: 1031px"></i>
+          <i class="ln h" style="top: 126px"></i
+          ><i class="ln h" style="top: 1806px"></i>
+          <div id="lines"></div>
+
+          <div class="top in" style="--d: 0.05s">
+            <b class="h"><i data-mark></i>AI Wrapped</b><span id="year"></span>
+          </div>
+
+          <div class="head h" id="head">
+            <span class="hn">Notowanie:</span><br /><span id="h2"></span>
+          </div>
+
+          <div class="panel" id="panel">
+            <div class="rk1 h" id="rk1"></div>
+            <div class="badge mk" id="mk"><i data-mark></i></div>
+            <div class="ph1 h" id="ph1"></div>
+            <div class="btn cap" id="cap">
+              <b class="h" id="c1"></b><i><i data-arrow></i></i>
+            </div>
+          </div>
+
+          <div id="rows"></div>
+
+          <div class="foot in" id="foot" style="--d: var(--tft)">
+            <span id="user"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      (() => {
+        const $ = (id) => document.getElementById(id);
+        const q = new URLSearchParams(location.search),
+          card = $("card"),
+          cam = $("cam");
+        const D = window.DANE || {},
+          PW = D.powiedzonka || {};
+        const esc = (s) =>
+          String(s == null ? "" : s).replace(
+            /[&<>"]/g,
+            (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
+          );
+
+        // Zestawy kolorów: 1-4 ciemne (czarne tło i neon), 5-6 jaskrawe (neonowe tło i czarny panel). Domyślnie 2.
+        const NEON = {
+          1: "#D6FF2E",
+          2: "#FF4FA3",
+          3: "#FF6A2B",
+          4: "#3FE0FF",
+          5: "#FFD60A",
+          6: "#FF5FA8",
+        };
+        const p = NEON[+q.get("p")] ? +q.get("p") : 2,
+          neon = NEON[p];
+        const vars =
+          p >= 5
+            ? {
+                bg: neon,
+                fg: "#0A0A0A",
+                acc: "#0A0A0A",
+                ink: neon,
+                muted: "rgba(0,0,0,.75)",
+                line: "rgba(0,0,0,.22)",
+                track: "rgba(0,0,0,.14)",
+                btnfg: "#0A0A0A",
+              }
+            : { acc: neon };
+        for (const k in vars) card.style.setProperty("--" + k, vars[k]);
+
+        // Oś czasu (s od startu): nagłówek, wiersze 5→2, panel, błysk, znak serii, stopka. Ta sama dla k=0 i k=1.
+        const K = q.has("k") ? +q.get("k") || 0 : 1;
+        const T = { th: 0.2, r0: 1.1, rs: 0.4, tp: 3.0, tf: 5.2, tb: 5.4, tft: 5.9 };
+        ["th", "tp", "tf", "tb", "tft"].forEach((k) =>
+          card.style.setProperty("--" + k, T[k] + "s"),
+        );
+
+        // Liczby: do 9999 bez odstępu („3004”), od 10 000 grupy z twardą spacją
+        const fmt = (n) => {
+          const s = String(Math.round(n));
+          return s.length > 4 ? s.replace(/\B(?=(\d{3})+$)/g, "\u00a0") : s;
+        };
+        // krótkie przyimki i spójniki łączą się z następnym słowem; dwa ostatnie słowa razem
+        const NB = "\u00a0";
+        const glue = (s) => {
+          s = String(s);
+          for (let k = 0; k < 2; k++)
+            s = s.replace(
+              /(^|[ \u00a0])(w|z|i|a|o|u|na|ze|do|od|po|za|we|że|nie) +/gi,
+              "$1$2" + NB,
+            );
+          return s.replace(/ +(?=\S+$)/, NB);
+        };
+
+        // DANE: pięć zwrotów z największą liczbą
+        const top = (PW.zwroty || [])
+          .filter((z) => z && z.tekst)
+          .map((z, i) => ({ t: String(z.tekst), n: +z.liczba || 0, i }))
+          .sort((a, b) => b.n - a.n || a.i - b.i)
+          .slice(0, 5);
+        const max = top.length ? top[0].n || 1 : 1;
+
+        $("year").textContent = "#" + (D.rok || "");
+        $("user").textContent = D.uzytkownik || "";
+        // nagłówek: słowa drugiej linii wyskakują po kolei
+        $("h2").innerHTML = "jak mówisz do\u00a0agenta"
+          .split(" ")
+          .map((w, i) => '<span class="w" style="--i:' + i + '">' + esc(w) + "</span>")
+          .join(" ");
+
+        // Liczniki (własne, bo base.js wstawia odstęp już w 4 cyfrach)
+        const counters = [];
+        const addCounter = (el, to, start, dur, over) => {
+          el.textContent = fmt(to);
+          counters.push({ el, to, start, dur, over });
+        };
+
+        // PANEL: pierwsze miejsce
+        const panel = $("panel");
+        if (top[0]) {
+          $("rk1").textContent = "1.";
+          $("ph1").textContent = glue(top[0].t);
+          addCounter($("c1"), top[0].n, T.tp + 0.85, 1.3, 1.3);
+        } else panel.style.display = "none";
+
+        // WIERSZE 2-5: od dołu (5.) w górę (2.); linie siatki na granicach wierszy
+        const R_TOP = 972,
+          R_BOT = 1806,
+          RH = (R_BOT - R_TOP) / 4;
+        const rest = top.slice(1);
+        let lines = "";
+        for (let k = 0; k < 4; k++)
+          lines += '<i class="ln h" style="top:' + Math.round(R_TOP + k * RH) + 'px"></i>';
+        $("lines").innerHTML = lines;
+        $("rows").innerHTML = rest
+          .map((z, k) => {
+            const t = T.r0 + (rest.length - 1 - k) * T.rs; // 5. miejsce wjeżdża pierwsze
+            return (
+              '<div class="row" style="top:' +
+              Math.round(R_TOP + k * RH + 44) +
+              "px;--t:" +
+              t.toFixed(2) +
+              's"><div class="rl h"><b class="rk">' +
+              (k + 2) +
+              '.</b><span class="ph">' +
+              esc(glue(z.t)) +
+              '</span><b class="ct"></b></div><div class="tr"><i style="width:' +
+              Math.max(2, (100 * z.n) / max).toFixed(2) +
+              '%"></i></div></div>'
+            );
+          })
+          .join("");
+        [...document.querySelectorAll(".row")].forEach((r, k) => {
+          const t = T.r0 + (rest.length - 1 - k) * T.rs;
+          addCounter(r.querySelector(".ct"), rest[k].n, t + 0.22, 0.75, 0);
+        });
+
+        // UKŁAD: zwroty mieszczą się w swoim miejscu (jedna wielkość dla wierszy 2-5)
+        function layout() {
+          const ph1 = $("ph1");
+          let fs = 200;
+          ph1.style.fontSize = fs + "px";
+          ph1.style.whiteSpace = "nowrap";
+          while (ph1.scrollWidth > ph1.clientWidth && fs > 100) ph1.style.fontSize = (fs -= 5) + "px";
+          if (ph1.scrollWidth > ph1.clientWidth) ph1.style.whiteSpace = "normal";
+          // liczby wierszy: stała szerokość kolumny = najszersza liczba
+          const cts = [...document.querySelectorAll(".ct")];
+          cts.forEach((c) => (c.style.minWidth = ""));
+          const cw = Math.max(0, ...cts.map((c) => c.offsetWidth));
+          cts.forEach((c) => (c.style.minWidth = cw + "px"));
+          const rls = [...document.querySelectorAll(".rl")];
+          let rf = 76;
+          const over = () =>
+            [...document.querySelectorAll(".ph")].some((e) => e.scrollWidth > e.clientWidth);
+          rls.forEach((r) => (r.style.fontSize = rf + "px"));
+          while (over() && rf > 44) {
+            rf -= 2;
+            rls.forEach((r) => (r.style.fontSize = rf + "px"));
+          }
+          // nagłówek mieści się w szerokości karty
+          const head = $("head");
+          let hf = 84;
+          head.style.fontSize = hf + "px";
+          while (head.scrollWidth > head.clientWidth && hf > 56) head.style.fontSize = (hf -= 2) + "px";
+          // kapsuła: stała szerokość liczby, żeby nie skakała w biegu licznika
+          const c1 = $("c1");
+          c1.style.display = "inline-block";
+          c1.style.minWidth = "";
+          c1.style.minWidth = c1.offsetWidth + "px";
+        }
+        layout();
+        if (document.fonts) document.fonts.ready.then(layout);
+        window.__layout = layout;
+
+        // Liczniki ruszają razem z animacją (zdarzenie play z base.js)
+        let run = 0;
+        const ease = (t) => 1 - Math.pow(1 - t, 3);
+        card.addEventListener("play", () => {
+          const id = ++run,
+            t0 = performance.now();
+          counters.forEach((c) => (c.el.textContent = "0"));
+          (function frame(now) {
+            if (id !== run) return;
+            let busy = false;
+            for (const c of counters) {
+              const pr = Math.max(0, Math.min(1, (now - t0 - c.start * 1000) / (c.dur * 1000)));
+              const v = !c.over
+                ? c.to * ease(pr)
+                : pr < 0.7
+                  ? c.to * c.over * ease(pr / 0.7)
+                  : c.to * (c.over - (c.over - 1) * ease((pr - 0.7) / 0.3));
+              c.el.textContent = fmt(v);
+              if (pr < 1) busy = true;
+            }
+            if (busy) requestAnimationFrame(frame);
+          })(t0);
+        });
+
+        /* KAMERA. shot(x, y, zoom, obrót) ustawia kamerę tak, żeby punkt (x, y) karty był na środku kadru.
+     Prowadzenie to lista ujęć: [sekunda, ujęcie, sposób dojścia do następnego]. */
+        if (K !== 1) return;
+        const shot = (x, y, z, r = 0) =>
+          `translate(540px,960px) rotate(${r}deg) scale(${z}) translate(${-x}px,${-y}px)`;
+        const FULL = shot(540, 960, 1, 0);
+        const cy = (y, z) => Math.max(960 / z, Math.min(1920 - 960 / z, y));
+        const EO = "cubic-bezier(.2,.8,.2,1)",
+          IO = "cubic-bezier(.6,0,.4,1)",
+          BACK = "cubic-bezier(.3,1.4,.5,1)",
+          LIN = "linear";
+        let running = [];
+        // ODLICZANIE: nagłówek z bliska, zjazd do 5. miejsca, wznoszenie razem z wierszami,
+        // najazd na spadający panel, przechył przy znaku serii, odjazd z odbiciem do pełnego kadru
+        const r5 = T.r0 + 0.3,
+          r2 = T.r0 + 3 * T.rs + 0.3;
+        // zoom najwyżej 1,13 i obrót do 1°: wiersze i panel (72-1008 px) zawsze w całości w kadrze
+        const PTH = [
+          [0, shot(540, cy(0, 1.12), 1.12, -1.0), EO],
+          [T.r0 - 0.25, shot(540, cy(0, 1.12), 1.12, -0.3), IO],
+          [r5, shot(540, cy(1920, 1.12), 1.12, 0.7), LIN],
+          [r2, shot(540, cy(1100, 1.12), 1.12, -0.3), IO],
+          [T.tp + 0.35, shot(540, cy(0, 1.13), 1.13, -0.6), LIN],
+          [T.tf, shot(540, cy(0, 1.13), 1.13, 0.3), IO],
+          [T.tb + 0.25, shot(540, cy(0, 1.13), 1.13, 0.6), BACK],
+          [T.tb + 0.95, FULL, LIN],
+        ];
+        card.addEventListener("play", () => {
+          running.forEach((r) => r.cancel());
+          running = [];
+          const total = PTH[PTH.length - 1][0];
+          running.push(
+            cam.animate(
+              PTH.map(([t, tr, e]) => ({ transform: tr, offset: t / total, easing: e })),
+              { duration: total * 1000, fill: "both" },
+            ),
+          );
+        });
+      })();
+    </script>
+    <script src="base.js"></script>
+  </body>
+</html>

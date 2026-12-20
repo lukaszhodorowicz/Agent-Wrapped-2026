@@ -1,0 +1,736 @@
+{
+  "_opis": "Zatrudnione teksty kart AI Wrapped jako szablony (etykieta, tytul, tresc). Składa je bin/zloz_karty.py. Pola w klamrach {NAZWA} zamienia skrypt na liczby; formy płci pisz {{plec:forma m|forma k|forma nieznana}}. Cudzysłowów francuskich (nawiasów kątowych) w tekstach nie ma (D-2026-12-19-52). Opcjonalne pole znak_po_tytule (domyślnie kropka) ustawia znak po tytule przy składaniu pełnego tekstu. Sekcje seria, okladka, polecenia_dziennie, rodzaj_pracy i typ mają własne _opis z polami.",
+  "_pola_tokenow": {
+    "N": "liczba tokenów słownie, np. 227 miliardów",
+    "S": "liczba słów słownie (0,75 x N), np. 170 miliardów",
+    "LUDZIE": "porównanie z liczbą ludzi, którzy żyli na Ziemi: więcej / półtora raza więcej / prawie dwa razy więcej / dwa razy więcej / ponad K razy więcej",
+    "TYLE_OSOB": "tyle wypowiada X osób / tyle wypowiadają X osoby",
+    "KSIEZYC": "ile razy do Księżyca i z powrotem, np. Trzy i pół raza.",
+    "SERCE": "ile razy więcej niż uderzeń serca w całym życiu (liczba całkowita)"
+  },
+  "_reguly": {
+    "slonce": "krok 0,7 m: 0,7 x N m >= 149,6 mln km i < 2 x 149,6 mln km",
+    "ludzie": "r = N / 117,02 mld; pasuje dla 1 <= r < 10",
+    "audiobook": "N >= 115 mld",
+    "gaduła": "osoby = round(0,75 x N / 448 mln) >= 17",
+    "ksiezyc": "k = N / 62 mld; pasuje dla 1 <= k <= 8; zaokrąglenie do 0,5",
+    "serce": "X = część całkowita N / 2,89 mld >= 2",
+    "zawsze": "bez warunku"
+  },
+  "tokeny": {
+    "warianty": [
+      {
+        "id": 1,
+        "etykieta": "Nowe osiągnięcie!",
+        "tytul": "Spacerowicz Układu Słonecznego",
+        "tresc": "{N} tokenów. Gdyby każdy był krokiem, starczyłoby na marsz do Słońca. Nagroda: maść na odciski.",
+        "regula": "slonce"
+      },
+      {
+        "id": 2,
+        "etykieta": "Nowe osiągnięcie!",
+        "tytul": "Przeludnienie",
+        "tresc": "{N} tokenów to {LUDZIE} niż wszystkich ludzi, którzy kiedykolwiek żyli na Ziemi. Szacunek. Albo terapia.",
+        "regula": "ludzie"
+      },
+      {
+        "id": 3,
+        "etykieta": "Zdobywasz odznakę:",
+        "tytul": "Kronikarz Tysiąclecia",
+        "tresc": "{N} tokenów to {S} słów. Jako audiobook włączony w 966 roku grałyby do dziś. Tylko kto by tego słuchał?",
+        "regula": "audiobook"
+      },
+      {
+        "id": 4,
+        "etykieta": "Nowy tytuł:",
+        "tytul": "Gaduła Stulecia",
+        "tresc": "{N} tokenów daje {S} słów, {TYLE_OSOB} przez całe życie. Agent ma już dość.",
+        "regula": "gaduła"
+      },
+      {
+        "id": 5,
+        "etykieta": "Odbierasz tytuł:",
+        "tytul": "Droga na Księżyc",
+        "tresc": "{N} tokenów to {S} słów. Wypisane w jednej linijce sięgają Księżyca i z powrotem. {KSIEZYC}",
+        "regula": "ksiezyc"
+      },
+      {
+        "id": 6,
+        "etykieta": "",
+        "tytul": "Ostrzeżenie systemu",
+        "tresc": "{N} tokenów. To {SERCE} razy więcej, niż Twoje serce uderzy przez całe życie. Zwolnij, zanim serwerownia padnie pierwsza.",
+        "znak_po_tytule": ":",
+        "regula": "serce"
+      },
+      {
+        "id": 7,
+        "etykieta": "",
+        "tytul": "Złota Skrzynka Przepalacza",
+        "tresc": "Za {N} tokenów. W środku: rachunek za prąd, zimna kawa i zero litości ze strony algorytmu.",
+        "regula": "zawsze"
+      },
+      {
+        "id": 8,
+        "etykieta": "",
+        "tytul": "Platynowa Skrzynka Fana",
+        "tresc": "{N} tokenów robi z ciebie sponsora elektrowni. Nagroda: uścisk dłoni księgowego i krople do oczu.",
+        "regula": "zawsze"
+      },
+      {
+        "id": 9,
+        "etykieta": "",
+        "tytul": "Legendarna Skrzynka Kontentu",
+        "tresc": "Za {N} tokenów. Zawartość: trzy tysiące wersji „chwytliwego hooka”, z których żadna nie przechodzi przez korektę.",
+        "regula": "zawsze"
+      },
+      {
+        "id": 10,
+        "etykieta": "Nowy przedmiot:",
+        "tytul": "Zaklęty Kursor Przegrzania",
+        "tresc": "+10 do lania wody, -20 do snu. Zużycie paliwa: {N} tokenów rocznie. Uwaga: grozi przejęciem etatu.",
+        "regula": "zawsze"
+      },
+      {
+        "id": 11,
+        "etykieta": "Przedmiot:",
+        "tytul": "Zaczarowany Bilet na Odwyk",
+        "tresc": "Działa po przekroczeniu {N} tokenów. Uwaga: agent sam płaci za twój bilet. Pieniądze nie mają dla niego znaczenia.",
+        "regula": "zawsze"
+      },
+      {
+        "id": 12,
+        "etykieta": "",
+        "tytul": "Ostrzeżenie systemu",
+        "tresc": "{N} tokenów. Serwery błagają o litość, a twoja przeglądarka pisze testament. Agent już nie wie, jak się nazywa.",
+        "znak_po_tytule": ":",
+        "regula": "zawsze"
+      }
+    ]
+  },
+  "udzial_agentow": {
+    "_format": "Teksty karty udziału agentów. naglowki: lista obiektów {\"tekst\": \"szablon\", \"warunek\": {\"lider_min\": 0, \"lider_max\": 100}}; pasuje, gdy procent lidera leży w [lider_min, lider_max]; numer nagłówka = pozycja w liście od 1 (--wybor naglowek=N), losowanie tylko spośród pasujących. warianty: lista obiektów {\"id\": liczba, \"etykieta\": \"np. Nowe osiągnięcie!\" (może być pusta), \"tytul\": \"nazwa osiągnięcia, skrzynki, przedmiotu albo pierwsze słowa\", \"tresc\": \"reszta tekstu\", \"warunek\": {\"lider_min\": 0, \"lider_max\": 100, \"agentow_min\": 2, \"agentow_max\": 3}}. Opcjonalnie \"znak_po_tytule\": \":\" (domyślnie kropka) dla tekstów typu „Ostrzeżenie systemu: …”. Cudzysłowów francuskich (nawiasów kątowych) w tekstach NIE ma: skrypt odmawia, gdy zostaną w którymkolwiek polu. Skrypt składa pełny tekst: etykieta + spacja + tytul + kropka (jeśli tytul nie kończy się znakiem interpunkcyjnym i jest treść) + spacja + tresc. Wariant pasuje, gdy procent lidera leży w [lider_min, lider_max] (włącznie) i liczba agentów w użyciu w [agentow_min, agentow_max]; brak klucza w warunku = brak ograniczenia. Pola (we wszystkich trzech polach i w nagłówkach): {LIDER}, {LIDER_PROC} (sama liczba, znak % piszesz w szablonie), {DRUGI}, {DRUGI_PROC}, {TRZECI}, {TRZECI_PROC}, {RESZTA_PROC} (100 minus lider), {AGENTOW} (liczba cyfrą), {AGENTOW_Z} (liczebnik w narzędniku: dwoma, trzema, czterema, pięcioma), {LIDER_POLECENIA} (sama liczba z odstępem tysięcy, np. 96 079), {LIDER_POLECEN} (liczba z formą: 1 polecenie, 22 polecenia, 96 079 poleceń). Szablon z polem {DRUGI} albo {TRZECI} pasuje tylko wtedy, gdy taki agent istnieje (TRZECI: tylko przy trzech agentach). Procenty: każdy agent z poleceniami ma co najmniej 1%, lider przy 2-3 agentach najwyżej 99%. Formy płci: {{plec:forma m|forma k|forma nieznana}}.",
+    "naglowki": [
+      {
+        "tekst": "Pracujesz z {AGENTOW_Z} agentami.",
+        "warunek": {
+          "lider_min": 0,
+          "lider_max": 100
+        }
+      }
+    ],
+    "warianty": [
+      {
+        "id": 1,
+        "etykieta": "Zdobywasz odznakę:",
+        "tytul": "Wierność z gwiazdką",
+        "tresc": "{LIDER} dostaje {LIDER_PROC}% poleceń. Gwiazdka to reszta: {RESZTA_PROC}%, tak na wszelki wypadek.",
+        "warunek": {
+          "lider_min": 90,
+          "lider_max": 100,
+          "agentow_min": 2,
+          "agentow_max": 3
+        }
+      },
+      {
+        "id": 2,
+        "etykieta": "",
+        "tytul": "Ostrzeżenie systemu",
+        "tresc": "{LIDER} dostaje {LIDER_PROC}% poleceń. Konkurencja zbiera okruszki z pańskiego stołu: {RESZTA_PROC}%. Związek zawodowy agentów już pisze petycję.",
+        "znak_po_tytule": ":",
+        "warunek": {
+          "lider_min": 90,
+          "lider_max": 100,
+          "agentow_min": 2,
+          "agentow_max": 3
+        }
+      },
+      {
+        "id": 3,
+        "etykieta": "Nowy przedmiot:",
+        "tytul": "Klucz zapasowy",
+        "tresc": "Konkurencja dostaje tylko {RESZTA_PROC}% poleceń. Leży w szufladzie na dzień, w którym {LIDER} padnie.",
+        "warunek": {
+          "lider_min": 90,
+          "lider_max": 100,
+          "agentow_min": 2,
+          "agentow_max": 3
+        }
+      },
+      {
+        "id": 4,
+        "etykieta": "",
+        "tytul": "Złota Skrzynka Stałego Klienta",
+        "tresc": "{LIDER_POLECEN} w jednym okienku: {LIDER}. W środku: karta lojalnościowa, cała w pieczątkach. Darmowa pizza czeka.",
+        "warunek": {
+          "lider_min": 65,
+          "lider_max": 100,
+          "agentow_min": 2,
+          "agentow_max": 3
+        }
+      },
+      {
+        "id": 5,
+        "etykieta": "Nowe osiągnięcie!",
+        "tytul": "Etat i fucha",
+        "tresc": "{LIDER} ma etat: {LIDER_PROC}% poleceń. {DRUGI} dorabia na fuchach: {DRUGI_PROC}%. Umowy brak, ZUS się nie dowie.",
+        "warunek": {
+          "lider_min": 65,
+          "lider_max": 89,
+          "agentow_min": 2,
+          "agentow_max": 3
+        }
+      },
+      {
+        "id": 6,
+        "etykieta": "Odbierasz tytuł:",
+        "tytul": "Kierownik zmiany",
+        "tresc": "{LIDER} bierze {LIDER_PROC}% zmian, reszta {RESZTA_PROC}%. Grafik układasz Ty, więc skargi też trafiają do Ciebie.",
+        "warunek": {
+          "lider_min": 65,
+          "lider_max": 89,
+          "agentow_min": 2,
+          "agentow_max": 3
+        }
+      },
+      {
+        "id": 7,
+        "etykieta": "",
+        "tytul": "Ostrzeżenie systemu",
+        "tresc": "{RESZTA_PROC}% poleceń wysyłasz konkurencji. {LIDER} jeszcze nie wie. Twój sekret jest bezpieczny. Do czasu, aż wrzucisz tę kartę.",
+        "znak_po_tytule": ":",
+        "warunek": {
+          "lider_min": 65,
+          "lider_max": 89,
+          "agentow_min": 2,
+          "agentow_max": 3
+        }
+      },
+      {
+        "id": 8,
+        "etykieta": "Zdobywasz odznakę:",
+        "tytul": "Opieka naprzemienna",
+        "tresc": "{LIDER} dostaje {LIDER_PROC}% poleceń, {DRUGI} {DRUGI_PROC}%. Agenci jeszcze ustalają, kto bierze Cię na święta.",
+        "warunek": {
+          "lider_min": 0,
+          "lider_max": 64,
+          "agentow_min": 2,
+          "agentow_max": 2
+        }
+      },
+      {
+        "id": 9,
+        "etykieta": "Odbierasz tytuł:",
+        "tytul": "Listonosz",
+        "tresc": "Wynik {LIDER_PROC} do {DRUGI_PROC}, bo odpowiedź jednego agenta nosisz drugiemu do oceny. I z powrotem.",
+        "warunek": {
+          "lider_min": 0,
+          "lider_max": 64,
+          "agentow_min": 2,
+          "agentow_max": 2
+        }
+      },
+      {
+        "id": 10,
+        "etykieta": "Nowy przedmiot:",
+        "tytul": "Moneta decyzyjna",
+        "tresc": "{LIDER} {LIDER_PROC}%, {DRUGI} {DRUGI_PROC}%. Statystycznie prawie rzut monetą. Wreszcie wiadomo, jak wybierasz agenta.",
+        "warunek": {
+          "lider_min": 0,
+          "lider_max": 64,
+          "agentow_min": 2,
+          "agentow_max": 2
+        }
+      },
+      {
+        "id": 11,
+        "etykieta": "Zdobywasz odznakę:",
+        "tytul": "Bajka o trzech braciach",
+        "tresc": "{LIDER} {LIDER_PROC}%, {DRUGI} {DRUGI_PROC}%, najmłodszy {TRZECI} tylko {TRZECI_PROC}%. Uważaj, w bajkach to on zgarnia królestwo.",
+        "warunek": {
+          "lider_min": 0,
+          "lider_max": 100,
+          "agentow_min": 3,
+          "agentow_max": 3
+        }
+      },
+      {
+        "id": 12,
+        "etykieta": "",
+        "tytul": "Ostrzeżenie systemu",
+        "tresc": "nikt nie dostaje więcej niż {LIDER_PROC}% poleceń. Trzech agentów, zero ulubieńców. Prawdziwa demokracja, tylko rachunki płaci jedna osoba.",
+        "znak_po_tytule": ":",
+        "warunek": {
+          "lider_min": 0,
+          "lider_max": 45,
+          "agentow_min": 3,
+          "agentow_max": 3
+        }
+      }
+    ]
+  },
+  "seria": {
+    "_opis": "Karta Seria. naglowki: lista obiektów {etykieta, tytul, tresc, znak_po_tytule, warunek}; agent wybiera numer (pozycja w liście od 1, --wybor seria=N). warunek.plec = lista płci, przy których nagłówek pasuje (brak = każda). ujecia: pięć ujęć kamery, wszystkie idą na kartę (wejscie, passa, urlop, najlepszy, najslabszy); ujęcie z polem bez wartości (passa krótsza niż 3 dni, brak urlopu, brak najsłabszego dnia) znika. Pola: {ROK}, {PASSA_DNI} (327 dni), {PASSA_OD}, {PASSA_DO} (27 stycznia), {URLOP_ZAKRES} (13–19 lutego albo 28 lutego – 5 marca), {NAJLEPSZY_POLECENIA} i {NAJSLABSZY_POLECENIA} (liczba z formą: 1 polecenie, 3 polecenia, 1588 poleceń), {NAJSLABSZY_DATA} (27 stycznia). Formy płci: {{plec:forma m|forma k|forma nieznana}}.",
+    "naglowki": [
+      {
+        "etykieta": "{{plec:Odblokowałeś|Odblokowałaś|}} osiągnięcie:",
+        "tytul": "Zero życia prywatnego!",
+        "tresc": "",
+        "warunek": {
+          "plec": [
+            "m",
+            "k"
+          ]
+        }
+      },
+      {
+        "etykieta": "",
+        "tytul": "Wolne? A co to? Jakieś miasto?",
+        "tresc": ""
+      }
+    ],
+    "ujecia": {
+      "wejscie": {
+        "tytul": "Rok z głowy.",
+        "tresc": "Agent nadal z Tobą rozmawia. Nagroda: zaraz ją zobaczysz."
+      },
+      "passa": {
+        "tytul": "Twoja najlepsza passa: {PASSA_DNI} z rzędu.",
+        "tresc": "Od {PASSA_OD} do {PASSA_DO}."
+      },
+      "urlop": {
+        "tytul": "{URLOP_ZAKRES}.",
+        "tresc": "Urlopik?"
+      },
+      "najlepszy": {
+        "tytul": "Co tu się wydarzyło?",
+        "tresc": "{NAJLEPSZY_POLECENIA} jednego dnia. {{plec:Zbudowałeś SkyNet?|Zbudowałaś SkyNet?|Zdarzyło Ci się budować SkyNet?}}"
+      },
+      "najslabszy": {
+        "tytul": "{NAJSLABSZY_DATA}: {NAJSLABSZY_POLECENIA}.",
+        "tresc": "Dzień bez agenta? Nie było prądu?"
+      }
+    }
+  },
+  "okladka": {
+    "_opis": "Karta Okładka. warianty: lista obiektów {id, etykieta, tytul, tresc, znak_po_tytule, warunek}; agent wybiera id (--wybor okladka=ID). warunek.plec = lista płci, przy których wariant pasuje (brak = każda). Pole: {ROK}. Formy płci: {{plec:forma m|forma k|forma nieznana}}.",
+    "warianty": [
+      {
+        "id": 1,
+        "etykieta": "",
+        "tytul": "Rok {ROK} z agentem.",
+        "tresc": "Przeżyliście oboje. Jakim cudem?"
+      },
+      {
+        "id": 2,
+        "etykieta": "Ostrzeżenie systemu:",
+        "tytul": "zaraz zobaczysz swój rok z agentem.",
+        "tresc": "Tego już nie odzobaczysz."
+      },
+      {
+        "id": 3,
+        "etykieta": "Uwaga!",
+        "tytul": "Twój agent przez cały rok notował!",
+        "tresc": "Rok {ROK} bez cenzury. Bez hamulców. Bez sensu."
+      },
+      {
+        "id": 4,
+        "etykieta": "",
+        "tytul": "Twój rok {ROK}.",
+        "tresc": "{{plec:Pracowałeś mniej, przed komputerem siedziałeś więcej, tyle samo przeklinałeś.|Pracowałaś mniej, przed komputerem siedziałaś więcej, tyle samo przeklinałaś.|}}",
+        "warunek": {
+          "plec": [
+            "m",
+            "k"
+          ]
+        }
+      },
+      {
+        "id": 5,
+        "etykieta": "",
+        "tytul": "Twój wspaniały rok {ROK} z AI.",
+        "tresc": "Agent ma kilka uwag."
+      }
+    ]
+  },
+  "polecenia_dziennie": {
+    "_opis": "Karta Polecenia dziennie (umowa 1.2). naglowek: {etykieta, tytul, tresc, znak_po_tytule}, zawsze na karcie (znak_po_tytule pusty: treść w nawiasie dochodzi bez kropki). warianty: lista obiektów {id, etykieta, tytul, tresc, znak_po_tytule, warunek}; agent wybiera id (--wybor polecenia=ID). warunek.plec = lista płci, przy których wariant pasuje (brak = każda). Pola: {N} (liczba z formą: 339 poleceń, 33 polecenia, 1 polecenie), {L} (sama liczba: 339), {LS} (liczba słownie z wielkiej litery: Trzysta trzydzieści dziewięć; tylko do 9999, powyżej wariant znika), {ROZKAZOW} (forma słowa rozkaz do liczby: rozkaz / rozkazy / rozkazów). Liczba = polecenia_razem / dni_z_agentem, zaokrąglona do całkowitej. Formy płci: {{plec:forma m|forma k|forma nieznana}}.",
+    "naglowek": {
+      "etykieta": "Odbierasz tytuł:",
+      "tytul": "„Jeszcze jedno i idę spać”",
+      "tresc": "(wypowiedziane {L} razy)",
+      "znak_po_tytule": ""
+    },
+    "warianty": [
+      {
+        "id": 1,
+        "etykieta": "Nowe osiągnięcie!",
+        "tytul": "Klawiatura w płomieniach",
+        "tresc": "{N} dziennie. Nagroda: żadna. Ha, ha! Typie, idź dotknąć trawy.",
+        "warunek": {
+          "plec": [
+            "m"
+          ]
+        }
+      },
+      {
+        "id": 2,
+        "etykieta": "{{plec:Odblokowałeś|Odblokowałaś|}} osiągnięcie:",
+        "tytul": "Zero życia prywatnego!",
+        "tresc": "Nagroda: Brązowa Skrzynka Pracoholika!",
+        "warunek": {
+          "plec": [
+            "m",
+            "k"
+          ]
+        }
+      },
+      {
+        "id": 3,
+        "etykieta": "Nowe osiągnięcie!",
+        "tytul": "{L} razy to nie przypadek",
+        "tresc": "Nagroda: Platynowa Skrzynka Kofeiny i Złudzeń!"
+      },
+      {
+        "id": 4,
+        "etykieta": "Nowe osiągnięcie!",
+        "tytul": "Władca Niewolników z Tokenów",
+        "tresc": "{LS} {ROZKAZOW} dziennie."
+      },
+      {
+        "id": 5,
+        "etykieta": "{N} dziennie. Zdobywasz odznakę:",
+        "tytul": "Mama byłaby z ciebie dumna",
+        "tresc": "W końcu masz z kim pogadać."
+      },
+      {
+        "id": 6,
+        "etykieta": "",
+        "tytul": "Nowy rekord na dzielni",
+        "tresc": "{N} dziennie. Wygrywasz: odwyk.",
+        "znak_po_tytule": ":"
+      },
+      {
+        "id": 7,
+        "etykieta": "Zdobywasz odznakę:",
+        "tytul": "Poskramiacz Agentów",
+        "tresc": "Nikt tak jak ty nie wydaje poleceń. Dokładnie {N} dziennie."
+      },
+      {
+        "id": 9,
+        "etykieta": "Zdobywasz osiągnięcie:",
+        "tytul": "Zdarta Płyta",
+        "tresc": "{N} dziennie."
+      },
+      {
+        "id": 10,
+        "etykieta": "Zdobywasz osiągnięcie:",
+        "tytul": "Ryby i agenty głosu nie mają",
+        "tresc": "Za {N} dziennie."
+      }
+    ]
+  },
+  "rodzaj_pracy": {
+    "_opis": "Karta Rodzaj pracy (umowa 1.4). naglowki: 3 nagłówki, skrypt losuje jeden (--wybor rodzaj_naglowek=N, numer od 1). warianty: 9 tekstów kategorii (id 1-9 w kolejności ustawianie, kod, pisanie, obraz, research, nauka, plan, pieniadze, zycie; pole kategoria) i wariant 10 „Mydło i powidło” (kategoria null), gdy pierwsza kategoria ma mniej niż 20%. Wariant kategorii z pierwszego miejsca wybiera skrypt (--wybor rodzaj=N wymusza). Pole {P} = procent rozmów własnej kategorii wariantu (liczba całkowita z karty). Formy płci: {{plec:forma m|forma k|forma nieznana}}.",
+    "naglowki": [
+      "AI miała leczyć choroby. U Ciebie zajmuje się tym:",
+      "Najdroższa technologia świata. A Ty każesz jej robić to:",
+      "Twój agent umie prawie wszystko. Dostaje od Ciebie jedno:"
+    ],
+    "warianty": [
+      {
+        "id": 1,
+        "kategoria": "ustawianie",
+        "etykieta": "Nowe osiągnięcie!",
+        "tytul": "Wieczny Warsztat",
+        "tresc": "{P}% rozmów dotyczy poprawiania promptów, pamięci i skilli. Kiedy wreszcie weźmiesz się do prawdziwej roboty? Nagroda: żadna."
+      },
+      {
+        "id": 2,
+        "kategoria": "kod",
+        "etykieta": "",
+        "tytul": "Ostrzeżenie systemu",
+        "znak_po_tytule": ":",
+        "tresc": "{P}% rozmów dotyczy łatania błędów, skryptów i wdrożeń. Agent pisze kod, Ty tylko przeklejasz mu błędy. Kto tu jest automatem?"
+      },
+      {
+        "id": 3,
+        "kategoria": "pisanie",
+        "etykieta": "Otrzymujesz tytuł:",
+        "tytul": "{{plec:Autor Widmo|Autorka Widmo|Autor Widmo}}",
+        "tresc": "{P}% rozmów dotyczy postów, maili i newsletterów. Wszyscy chwalą Twój lekki styl. Agent też sobie gratuluje."
+      },
+      {
+        "id": 4,
+        "kategoria": "obraz",
+        "etykieta": "",
+        "tytul": "Złota Skrzynka Produkcji",
+        "tresc": "{P}% rozmów dotyczy grafik, rolek i podcastów. W środku: sto odrzuconych miniatur i jedno „zrób to bardziej dynamicznie”."
+      },
+      {
+        "id": 5,
+        "kategoria": "research",
+        "etykieta": "Zdobywasz odznakę:",
+        "tytul": "Leniwy Detektyw",
+        "tresc": "{P}% rozmów dotyczy szukania źródeł i porównań. Google płacze w kącie, bo wszystko chcesz mieć podane na tacy."
+      },
+      {
+        "id": 6,
+        "kategoria": "nauka",
+        "etykieta": "Przedmiot:",
+        "tytul": "Zaczarowany Elementarz",
+        "tresc": "+5 do wiedzy za {P}% rozmów typu „wytłumacz jak dziecku”. Uwaga: agent cierpliwie uczy, choć widzi Twoje braki."
+      },
+      {
+        "id": 7,
+        "kategoria": "plan",
+        "etykieta": "Nowe osiągnięcie!",
+        "tytul": "Architekt Złudzeń",
+        "tresc": "{P}% rozmów dotyczy kalendarza, zadań i terminów. Plan na ten tydzień wygląda świetnie. Szkoda, że dziś już piątek."
+      },
+      {
+        "id": 8,
+        "kategoria": "pieniadze",
+        "etykieta": "",
+        "tytul": "Brązowa Skrzynka Księgowego",
+        "tresc": "{P}% rozmów dotyczy faktur, umów i tabel. Nagroda: rabat u prawnika, bo „prawie dobrze” w umowie kosztuje najwięcej."
+      },
+      {
+        "id": 9,
+        "kategoria": "zycie",
+        "etykieta": "Zdobywasz odznakę:",
+        "tytul": "Cyfrowy Partner",
+        "tresc": "{P}% rozmów dotyczy zakupów, obiadów, zdrowia i zwykłych pogaduch. Maszyna zna Twoje problemy lepiej niż rodzina."
+      },
+      {
+        "id": 10,
+        "kategoria": null,
+        "etykieta": "Zdobywasz odznakę:",
+        "tytul": "Mydło i powidło",
+        "tresc": "Twój agent zajmuje się wszystkim i niczym. A może w tym szaleństwie jest metoda? Nagroda: bigos."
+      }
+    ]
+  },
+  "typ": {
+    "_opis": "Karta Typ (umowa 1.4). naglowki: 3 nagłówki z polem {ZWIERZE}, skrypt losuje jeden (--wybor typ_naglowek=N, numer od 1). zwierzeta: teksty 27 zwierząt (cecha = id cechy z CECHY w zloz_karty.py; etykieta, tytul = nazwa zwierzęcia i tresc, jak w zatwierdzonej liście z 18.12). Karta pokazuje tylko tresc (nagłówek już nazywa zwierzę). Pola: {W} wartość własnej cechy jako procent, {PASSA} najdłuższa passa (np. 327 dni), {GODZINA} mediana godziny pierwszego polecenia dnia (H:MM, w dół do 5 minut), {UDZIAL} udział poleceń w 20% dni (Połowa przy 45-55%, w innym razie procent), {ZNAKI} mediana długości polecenia, {PROSZE_DZIEKUJE} liczba „proszę” i „dziękuję”, {POCHWAL} liczba pochwał z formą (super, brawo, świetnie), {PRZEKLENSTW} liczba przekleństw z formą, {POCHWAL_TYLKO} „tylko N pochwał” albo „ani jednej pochwały”, {DALEJ} polecenia złożone z samego „dalej”, „ok”, „okej”, „rób”, {CLEAR} liczba /clear i /new, {ZMIAN_MODELU} liczba /model z formą, {CO_ILE} co które polecenie jest przekleństwem albo pisane WIELKIMI LITERAMI (polecenia / (przekleństwa + polecenia caps), zaokrąglone). Formy płci: {{plec:forma m|forma k|forma nieznana}}.",
+    "naglowki": [
+      "Przydzielono Ci klasę: {ZWIERZE}. System nie przyjmuje reklamacji.",
+      "Nowa klasa: {ZWIERZE}. Nikt nie pytał Cię o zdanie. Bo zdania nie masz.",
+      "Twój typ pracy: {ZWIERZE}. Gratulacje? To się zaraz okaże."
+    ],
+    "zwierzeta": [
+      {
+        "cecha": "ranny_ptak",
+        "zwierze": "Skowronek",
+        "etykieta": "Nowe osiągnięcie!",
+        "tytul": "Skowronek",
+        "tresc": "Pierwsze polecenie o {GODZINA}. Koguty jeszcze śpią, a agent już parzy wirtualną kawę. Nagroda: budzik bez drzemki."
+      },
+      {
+        "cecha": "dzienny",
+        "zwierze": "Pszczoła",
+        "etykieta": "Klasa:",
+        "tytul": "Pszczoła",
+        "tresc": "{W} poleceń wpada między 9 a 17. Prawdziwy okaz korporacyjnej przyrody. Po pracy zamykasz laptopa. Szok."
+      },
+      {
+        "cecha": "wieczorny",
+        "zwierze": "Jeż",
+        "etykieta": "Zdobywasz odznakę:",
+        "tytul": "Jeż",
+        "tresc": "{W} poleceń wysyłasz po 17:00. Dopiero o zachodzie słońca bierzesz się do roboty. Kolce gratis."
+      },
+      {
+        "cecha": "nocny_marek",
+        "zwierze": "Sowa",
+        "etykieta": "Nowy tytuł:",
+        "tytul": "Sowa",
+        "tresc": "{W} poleceń między 22 a 4 rano. Ludzie śpią, a Ty grzejesz serwery. Nagroda: krople do oczu."
+      },
+      {
+        "cecha": "codzienny",
+        "zwierze": "Mrówka",
+        "etykieta": "Zdobywasz osiągnięcie:",
+        "tytul": "Mrówka",
+        "tresc": "{PASSA} z rzędu. Agent błaga o urlop, Ty dokładasz kolejne zadania. Bez litości."
+      },
+      {
+        "cecha": "zrywowiec",
+        "zwierze": "Zając",
+        "etykieta": "Klasa:",
+        "tytul": "Zając",
+        "tresc": "{UDZIAL} poleceń wpada w zaledwie 20% dni. Kilka dni sprintu, potem cisza w krzakach. Strategia czy panika?"
+      },
+      {
+        "cecha": "weekendowiec",
+        "zwierze": "Wydra",
+        "etykieta": "Zdobywasz odznakę:",
+        "tytul": "Wydra",
+        "tresc": "{W} poleceń wysyłasz w weekend. Inni odpoczywają nad wodą, Ty toniesz w robocie. Nagroda: poniedziałek."
+      },
+      {
+        "cecha": "pon_pt",
+        "zwierze": "Koń",
+        "etykieta": "Nowe osiągnięcie!",
+        "tytul": "Koń",
+        "tresc": "Zaledwie {W} poleceń w weekend. Od poniedziałku do piątku ciągniesz wóz, w sobotę zrzucasz chomąto. Szanuję."
+      },
+      {
+        "cecha": "telegrafista",
+        "zwierze": "Dzięcioł",
+        "etykieta": "Klasa:",
+        "tytul": "Dzięcioł",
+        "tresc": "{W} poleceń ma poniżej 25 znaków. Stukasz w klawiaturę jak w pień. Zero zbędnych słów. Nagroda: słownik."
+      },
+      {
+        "cecha": "gawedziarz",
+        "zwierze": "Słowik",
+        "etykieta": "Zdobywasz odznakę:",
+        "tytul": "Słowik",
+        "tresc": "Średnio {ZNAKI} znaków na polecenie. Śpiewasz agentowi całe arie, zanim w ogóle zadasz pytanie. Syrop na gardło gratis."
+      },
+      {
+        "cecha": "pytacz",
+        "zwierze": "Kot",
+        "etykieta": "Nowy tytuł:",
+        "tytul": "Kot",
+        "tresc": "{W} poleceń kończy się pytajnikiem. Węszysz w każdym temacie, zaglądasz w kąty i ciągle chcesz wiedzieć więcej."
+      },
+      {
+        "cecha": "wklejacz",
+        "zwierze": "Sroka",
+        "etykieta": "Nowe osiągnięcie!",
+        "tytul": "Sroka",
+        "tresc": "W {W} poleceń coś wklejasz. Zbierasz z sieci każdą błyskotkę i znosisz ją agentowi do gniazda."
+      },
+      {
+        "cecha": "nerwy",
+        "zwierze": "Smok",
+        "etykieta": "Nowe osiągnięcie!",
+        "tytul": "Smok",
+        "tresc": "W co {CO_ILE}. poleceniu klniesz albo piszesz WIELKIMI LITERAMI. Agent nie ma uszu, a Ty i tak krzyczysz. Nagroda: złoty megafon."
+      },
+      {
+        "cecha": "dyplomata",
+        "zwierze": "Gołąb",
+        "etykieta": "Zdobywasz odznakę:",
+        "tytul": "Gołąb",
+        "tresc": "{PROSZE_DZIEKUJE} razy pada „proszę” i „dziękuję”. Gruchasz do maszyny, jakby miała serce. Nagroda: medal grzeczności."
+      },
+      {
+        "cecha": "kibic",
+        "zwierze": "Foka",
+        "etykieta": "Klasa:",
+        "tytul": "Foka",
+        "tresc": "{POCHWAL} w stylu „super” i „brawo”. Klaszczesz płetwami za każdą poprawną odpowiedź. Agent czuje się doceniony."
+      },
+      {
+        "cecha": "stoik",
+        "zwierze": "Żółw",
+        "etykieta": "Nowe osiągnięcie!",
+        "tytul": "Żółw",
+        "tresc": "{PRZEKLENSTW} i {POCHWAL_TYLKO} przez cały rok. Kamienny spokój. Maszyna nawet nie wie, czy ją lubisz."
+      },
+      {
+        "cecha": "poganiacz",
+        "zwierze": "Owczarek",
+        "etykieta": "Nowe osiągnięcie!",
+        "tytul": "Owczarek",
+        "tresc": "{DALEJ} razy pada „dalej”, „ok” lub „rób”. Zaganiasz agenta do roboty jak stado owiec. Nagroda: gwizdek."
+      },
+      {
+        "cecha": "delegujacy",
+        "zwierze": "Wilk",
+        "etykieta": "Klasa:",
+        "tytul": "Wilk",
+        "tresc": "W {W} rozmów rzucasz jedno wielkie zadanie i znikasz w lesie. Żadnego ślęczenia nad szczegółami. Szanuję."
+      },
+      {
+        "cecha": "czyscic",
+        "zwierze": "Jaszczurka",
+        "etykieta": "Zdobywasz odznakę:",
+        "tytul": "Jaszczurka",
+        "tresc": "{CLEAR} razy zrywasz rozmowę i zaczynasz od nowa. Ogon odpada, kontekst znika, jedziesz dalej."
+      },
+      {
+        "cecha": "zongler",
+        "zwierze": "Ośmiornica",
+        "etykieta": "Nowy tytuł:",
+        "tytul": "Ośmiornica",
+        "tresc": "{ZMIAN_MODELU} w roku. Osiem macek, bo jednemu AI nie ufasz. Nagroda: zawrót głowy."
+      },
+      {
+        "cecha": "budowniczy",
+        "zwierze": "Bóbr",
+        "etykieta": "Klasa:",
+        "tytul": "Bóbr",
+        "tresc": "{W} rozmów to pisanie kodu. Inni gadają, Ty stawiasz tamy z funkcji i pętli. Zęby nie bolą?"
+      },
+      {
+        "cecha": "pisarz",
+        "zwierze": "Kruk",
+        "etykieta": "Zdobywasz odznakę:",
+        "tytul": "Kruk",
+        "tresc": "{W} rozmów to pisanie tekstów. Kraczesz na klawiaturze, aż sypią się artykuły i posty. Pióro płonie."
+      },
+      {
+        "cecha": "badacz",
+        "zwierze": "Borsuk",
+        "etykieta": "Nowe osiągnięcie!",
+        "tytul": "Borsuk",
+        "tresc": "{W} rozmów to szukanie informacji. Ryjesz w źródłach głębiej niż wyszukiwarka. Nagroda: latarka czołowa."
+      },
+      {
+        "cecha": "rezyser",
+        "zwierze": "Paw",
+        "etykieta": "Odbierasz tytuł:",
+        "tytul": "Paw",
+        "tresc": "{W} rozmów to obrazy i wideo. Rozkładasz cyfrowy ogon przed algorytmem. Oczy bolą od tego blasku."
+      },
+      {
+        "cecha": "majster",
+        "zwierze": "Pająk",
+        "etykieta": "Klasa:",
+        "tytul": "Pająk",
+        "tresc": "{W} rozmów to samo ustawianie agenta. Pleciesz sieć promptów i reguł, zanim zrobisz cokolwiek. Piękna robota, zero efektów."
+      },
+      {
+        "cecha": "organizator",
+        "zwierze": "Wiewiórka",
+        "etykieta": "Zdobywasz odznakę:",
+        "tytul": "Wiewiórka",
+        "tresc": "{W} rozmów to planowanie i porządki. Układasz zadania w równe kupki na zimę. Nagroda: złoty kalendarz."
+      },
+      {
+        "cecha": "rozmowca",
+        "zwierze": "Papuga",
+        "etykieta": "Nowy tytuł:",
+        "tytul": "Papuga",
+        "tresc": "{W} rozmów to gadanie z agentem o wszystkim. Zwierzasz się maszynie godzinami. Przynajmniej nigdy nie przerywa."
+      }
+    ]
+  },
+  "porownanie": {
+    "_opis": "Karta Porównanie z innymi (D-2026-12-18-05), tylko po zgodzie użytkownika. pytania_o_zgode: agent losuje jedno i pyta nim, zanim bin/porownaj.py cokolwiek wyśle. naglowek: nagłówek karty. procent: tekst przy co najmniej prog_uczestnikow uczestnikach, miejsce: tekst przy mniejszej liczbie. ranking: krótka wartość wiersza Ranking karty końcowej (DANE.porownanie.tekst). Pola: {TOP} top procent (3, 0,9), {MIEJSCE} miejsce (4), {U} liczba uczestników (30), {UCZESTNICY} uczestnicy z formą po słowie wśród (30 użytkowników, 1 użytkownika). status do akceptu: tekst zaproponowany przez agenta, czeka na zgodę autora.",
+    "pytania_o_zgode": [
+      "Nowe zadanie poboczne: Sprawdź, czy inni też są tak odklejeni. Do tego potrzebujemy porównać Twoje zużycie tokenów z innymi. Zgadzasz się? Twoje brudne grzeszki są bezpieczne. Serio ;) Zgoda?",
+      "Nowe zadanie poboczne: Zobaczmy, kto ma większego... świra na punkcie wydawania tokenów. Ta funkcja porówna Twoje zużycie tokenów z innymi. Odważysz się?",
+      "Chcesz wiedzieć, czy to już nałóg, czy dopiero hobby? Sprawdźmy. Do tego potrzebujemy porównać Twoje zużycie tokenów z innymi. Zobaczmy, czy mamy już wypisywać receptę."
+    ],
+    "naglowek": "Jak Ci poszło w porównaniu do innych?",
+    "prog_uczestnikow": 100,
+    "procent": {
+      "status": "zatwierdzony",
+      "etykieta": "Jesteś w top {TOP}% użytkowników.",
+      "tytul": "Brawo.",
+      "tresc": "Ty masz medal, inni mają życie.",
+      "ranking": "top {TOP}%"
+    },
+    "miejsce": {
+      "status": "zatwierdzony",
+      "etykieta": "Jesteś na {MIEJSCE}. miejscu wśród {UCZESTNICY}.",
+      "tytul": "Brawo.",
+      "tresc": "No i patrz od razu dostajesz medal!",
+      "ranking": "{MIEJSCE}. miejsce na {U}"
+    }
+  }
+}

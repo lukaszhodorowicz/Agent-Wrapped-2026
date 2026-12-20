@@ -1,0 +1,637 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AI Wrapped: powiedzonka, sto kratek pytań</title>
+    <script>
+      (function () {
+        var d = new URLSearchParams(location.search).get("d");
+        document.write(
+          '<script src="' + (d ? "dane-" + d : "dane") + '.js"><\/script>',
+        );
+      })();
+    </script>
+    <link rel="stylesheet" href="fonts.css" />
+    <link rel="stylesheet" href="base.css" />
+    <style>
+      /* KARTA POWIEDZONKA, UKŁAD 15 „Sto kratek pytań”. Wzór „limonka z pazurem”, szkielet z tokeny.html.
+         Dane: window.DANE.powiedzonka.pytania_procent (procent poleceń z pytajnikiem) i .pytajace
+         (zwroty pytające, dwa z największą liczbą), DANE.rok, DANE.uzytkownik.
+         Na karcie tylko zatwierdzone teksty: „37,5% poleceń to pytania” nad siatką,
+         „„co to znaczy” 796 · „o co chodzi” 250” pod nią. Siatka 10 × 10: w zaokrąglonym procencie kratek
+         pytajnik (po kolei od lewego górnego rogu), w reszcie kropka.
+         Adres:
+           ?p=1..6  zestaw kolorów (domyślnie 3, pomarańcz; 5-6 jaskrawe odwrócone),
+           ?k=0..1  kamera (domyślnie 1),
+           ?d=nazwa plik danych dane-<nazwa>.js (np. ?d=maly),
+           ?static  gotowy kadr bez animacji.
+         Oś czasu: --g1 panel z procentem, --g2 fala kratek, --g3 pytajniki, --g4 zwroty pytające i stopka.
+
+         ANIMACJA (k=0, kadr końcowy gotowy ok. 6,2 s):
+           0,15-1,1 s  panel spada, ugina się i odbija; znaczek kręci się jak moneta;
+           0,9-2,2 s   procent leci jak licznik paliwa, przestrzeliwuje do 130% i wraca;
+           1,25 s      „poleceń to pytania” wjeżdża z poślizgiem;
+           1,2-2,6 s   kratki wyskakują falą po przekątnej od lewego górnego rogu, każda z kropką i obrotem;
+           2,7-3,7 s   kratki z pytajnikiem zapalają się po kolei, pytajnik wyskakuje z kratki i ląduje z ugięciem;
+           4,2-5,0 s   druga fala: wszystkie pytajniki podskakują jeden po drugim;
+           4,7 s       zwroty pytające wjeżdżają, liczby wpadają z hukiem, karta raz się trzęsie; 5,5 s stopka.
+         KAMERA k=1 (domyślna, panel stoi od pierwszej klatki):
+           0-1,5 s     zbliżenie na panel z obrotem, procent leci 0,3-1,6 s, pod panelem rusza fala kratek (0,35 s);
+           1,5-2,2 s   zjazd na lewy górny róg siatki;
+           2,2-3,3 s   odjazd do całej siatki, gdy pytajniki zapalają się po kolei (2,3-3,3 s);
+           3,3-4,6 s   kamera trzyma całą siatkę (pytajniki podskakują drugi raz 3,8-5,1 s);
+           4,6-5,3 s   odjazd z odbiciem do pełnego kadru; 5,2 s zwroty pytające, 6,0 s stopka,
+                       kadr końcowy stoi od ok. 6,7 s. */
+      .card {
+        --bg: #0a0a0a;
+        --fg: #fff;
+        --acc: #ff6a2b;
+        --ink: #0a0a0a;
+        --muted: rgba(255, 255, 255, 0.56);
+        --line: rgba(255, 255, 255, 0.15);
+        --box: rgba(255, 255, 255, 0.045);
+        --cell: rgba(255, 255, 255, 0.075);
+        --dot: rgba(255, 255, 255, 0.42);
+        --g1: 0s;
+        --g2: 1.2s;
+        --g3: 2.7s;
+        --g4: 4.7s;
+        color: var(--fg);
+      }
+      .cam {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1080px;
+        height: 1920px;
+        transform-origin: 0 0;
+        will-change: transform;
+      }
+
+      /* Trzęsienie całej karty: raz, gdy liczby zwrotów pytających wpadają z hukiem */
+      .card.go {
+        animation: shake 0.3s linear calc(var(--g4) + 0.42s);
+      }
+      @keyframes shake {
+        0%,
+        100% {
+          translate: 0 0;
+          rotate: 0deg;
+        }
+        15% {
+          translate: -12px 7px;
+          rotate: -0.7deg;
+        }
+        35% {
+          translate: 10px -6px;
+          rotate: 0.6deg;
+        }
+        55% {
+          translate: -7px 4px;
+          rotate: -0.3deg;
+        }
+        75% {
+          translate: 4px -2px;
+        }
+      }
+
+      /* PANEL: procent nad siatką; spada z góry, ugina się i odbija */
+      .panel {
+        top: 160px;
+        height: 440px;
+        transform-origin: 50% 100%;
+      }
+      .go .panel {
+        animation: drop 0.95s linear calc(var(--g1) + 0.15s) both;
+      }
+      @keyframes drop {
+        0% {
+          transform: translateY(-760px) rotate(-7deg);
+        }
+        45% {
+          transform: translateY(0) rotate(0) scale(1.05, 0.88);
+        }
+        60% {
+          transform: translateY(-46px) rotate(1.6deg) scale(0.97, 1.05);
+        }
+        76% {
+          transform: translateY(0) scale(1.03, 0.95);
+        }
+        88% {
+          transform: translateY(-10px) scale(0.99, 1.01);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      .num {
+        position: absolute;
+        left: 52px;
+        right: 52px;
+        top: 40px;
+        display: flex;
+        align-items: baseline;
+        white-space: nowrap;
+        line-height: 0.86;
+        font-size: 300px;
+      }
+      .num b {
+        letter-spacing: -0.03em;
+        white-space: nowrap;
+        text-align: right;
+      }
+      .num .pc {
+        font-size: 0.62em;
+        letter-spacing: -0.02em;
+        margin-left: 0.04em;
+      }
+      /* licznik leci jak licznik paliwa: rozmyty w biegu, ostry po zatrzymaniu */
+      .go .num b {
+        animation: roll var(--cd, 1.3s) cubic-bezier(0.5, 0, 0.9, 0.6)
+          var(--c1s, 0.9s) both;
+      }
+      @keyframes roll {
+        0% {
+          filter: blur(7px);
+          transform: translateY(-14px) scaleY(1.12);
+        }
+        40% {
+          filter: blur(5px);
+          transform: translateY(6px) scaleY(1.06);
+        }
+        80% {
+          filter: blur(1.5px);
+          transform: translateY(-3px);
+        }
+        100% {
+          filter: none;
+          transform: none;
+        }
+      }
+      .row2 {
+        position: absolute;
+        left: 52px;
+        right: 34px;
+        bottom: 36px;
+        height: 96px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 24px;
+      }
+      .sub {
+        font-size: 64px;
+        line-height: 1;
+        white-space: nowrap;
+      }
+      .go .sub {
+        animation: skid 0.6s linear calc(var(--g1) + 1.25s) both;
+      }
+      @keyframes skid {
+        0% {
+          transform: translateX(-760px) skewX(-24deg);
+        }
+        62% {
+          transform: translateX(22px) skewX(10deg);
+        }
+        82% {
+          transform: translateX(-8px) skewX(-4deg);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      .row2 .badge {
+        position: relative;
+        flex: none;
+      }
+      .go .badge {
+        animation: coin 1s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--g1) + 0.7s)
+          both;
+      }
+      @keyframes coin {
+        from {
+          transform: rotateY(900deg) scale(0.2);
+        }
+      }
+
+      /* SIATKA 10 × 10: kropka albo pytajnik w każdej kratce */
+      .grid {
+        position: absolute;
+        left: 72px;
+        top: 650px;
+        width: 936px;
+        height: 936px;
+        display: grid;
+        grid-template-columns: repeat(10, 1fr);
+        grid-template-rows: repeat(10, 1fr);
+        gap: 10px;
+      }
+      .c {
+        position: relative;
+        border-radius: 18px;
+        background: var(--cell);
+        display: grid;
+        place-items: center;
+      }
+      .c .d {
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background: var(--dot);
+      }
+      .c .f {
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        background: var(--acc);
+      }
+      .c b {
+        position: relative;
+        font-size: 62px;
+        line-height: 1;
+        color: var(--ink);
+      }
+      .q .d {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        margin: -7px 0 0 -7px;
+        opacity: 0;
+      }
+      /* fala: kratki wyskakują po przekątnej, każda z własnym obrotem */
+      .go .c {
+        animation: popc 0.5s cubic-bezier(0.3, 1.5, 0.5, 1)
+          calc(var(--g2) + var(--w) * 0.05s) both;
+      }
+      @keyframes popc {
+        from {
+          opacity: 0;
+          transform: scale(0.15) rotate(var(--r));
+        }
+      }
+      /* pytajniki: kratka zapala się, kropka gaśnie, pytajnik wyskakuje i ląduje z ugięciem */
+      .go .q .f {
+        animation: fillq 0.42s cubic-bezier(0.3, 1.6, 0.5, 1)
+          calc(var(--g3) + var(--k) * 0.026s) both;
+      }
+      @keyframes fillq {
+        from {
+          transform: scale(0);
+        }
+      }
+      .go .q .d {
+        animation: gone 0.12s linear calc(var(--g3) + var(--k) * 0.026s) both;
+      }
+      @keyframes gone {
+        from {
+          opacity: 1;
+        }
+        to {
+          opacity: 0;
+        }
+      }
+      .go .q b {
+        animation:
+          hop 0.62s linear calc(var(--g3) + var(--k) * 0.026s + 0.06s) both,
+          hop2 0.5s linear calc(var(--g3) + 1.5s + var(--k) * 0.022s);
+      }
+      @keyframes hop {
+        0% {
+          opacity: 0;
+          transform: translateY(44px) scale(0.3);
+        }
+        40% {
+          opacity: 1;
+          transform: translateY(-34px) scale(1.08, 1.12);
+        }
+        68% {
+          transform: translateY(0) scale(1.18, 0.8);
+        }
+        84% {
+          transform: translateY(-8px) scale(0.96, 1.05);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      @keyframes hop2 {
+        0%,
+        100% {
+          translate: 0 0;
+        }
+        40% {
+          translate: 0 -24px;
+        }
+        70% {
+          translate: 0 0;
+        }
+        85% {
+          translate: 0 -6px;
+        }
+      }
+
+      /* ZWROTY PYTAJĄCE pod siatką */
+      .ph {
+        position: absolute;
+        left: 72px;
+        right: 72px;
+        top: 1586px;
+        height: 220px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        font-size: 50px;
+        line-height: 1.3;
+        font-weight: 500;
+      }
+      .ph .in2 {
+        width: 100%;
+      }
+      .ph .ch {
+        display: inline-block;
+        white-space: nowrap;
+      }
+      .ph .n {
+        display: inline-block;
+        color: var(--acc);
+        font-size: 1.08em;
+        transform-origin: 30% 60%;
+      }
+      .go .ph .ch {
+        animation: in 0.55s cubic-bezier(0.2, 0.8, 0.2, 1)
+          calc(var(--g4) + var(--d)) both;
+      }
+      .go .ph .n {
+        animation: bam 0.5s linear calc(var(--g4) + var(--d) + 0.16s) both;
+      }
+      @keyframes bam {
+        0% {
+          opacity: 0;
+          transform: scale(2.6) rotate(-10deg);
+        }
+        55% {
+          opacity: 1;
+          transform: scale(0.9) rotate(3deg);
+        }
+        78% {
+          transform: scale(1.06) rotate(-1deg);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      .foot span:last-child {
+        color: var(--fg);
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <div
+        class="card"
+        id="card"
+        title="Kliknij albo naciśnij R, żeby odtworzyć animację od początku"
+      >
+        <div class="cam" id="cam">
+          <i class="ln v" style="left: 48px"></i
+          ><i class="ln v" style="left: 1031px"></i>
+          <i class="ln h" style="top: 126px"></i
+          ><i class="ln h" style="top: 1806px"></i>
+
+          <div class="top in" style="--d: calc(var(--g1) + 0.05s)">
+            <b class="h"><i data-mark></i>AI Wrapped</b><span id="year"></span>
+          </div>
+
+          <div class="panel" id="panel">
+            <div class="num" id="num">
+              <b class="h" id="pct" data-over="1.3"></b
+              ><span class="h pc">%</span>
+            </div>
+            <div class="row2">
+              <div class="sub h" id="sub"></div>
+              <div class="badge"><i data-mark></i></div>
+            </div>
+          </div>
+
+          <div class="grid" id="grid"></div>
+
+          <div class="ph" id="ph"><div class="in2" id="phIn"></div></div>
+
+          <div class="foot in" style="--d: calc(var(--g4) + 0.8s)">
+            <span id="user"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      (() => {
+        const $ = (id) => document.getElementById(id);
+        const q = new URLSearchParams(location.search),
+          card = $("card"),
+          cam = $("cam");
+        const D = window.DANE || {},
+          P = D.powiedzonka || {};
+        const esc = (s) =>
+          String(s == null ? "" : s).replace(
+            /[&<>"]/g,
+            (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
+          );
+
+        // Zestawy kolorów: 1-4 ciemne (czarne tło i neon), 5-6 jaskrawe (neonowe tło i czarny panel). Domyślnie 3.
+        const NEON = {
+          1: "#D6FF2E",
+          2: "#FF4FA3",
+          3: "#FF6A2B",
+          4: "#3FE0FF",
+          5: "#FFD60A",
+          6: "#FF5FA8",
+        };
+        const p = NEON[+q.get("p")] ? +q.get("p") : 3,
+          neon = NEON[p];
+        const vars =
+          p >= 5
+            ? {
+                bg: neon,
+                fg: "#0A0A0A",
+                acc: "#0A0A0A",
+                ink: neon,
+                muted: "rgba(0,0,0,.75)",
+                line: "rgba(0,0,0,.22)",
+                box: "rgba(255,255,255,.22)",
+                cell: "rgba(255,255,255,.3)",
+                dot: "rgba(0,0,0,.5)",
+              }
+            : { acc: neon };
+        for (const k in vars) card.style.setProperty("--" + k, vars[k]);
+
+        // Oś czasu dla każdego prowadzenia kamery: początki grup w sekundach, start licznika w ms
+        const K = q.has("k") ? +q.get("k") || 0 : 1;
+        // g1 = panel z procentem, g2 = fala kratek, g3 = pytajniki, g4 = zwroty pytające i stopka
+        const TL = {
+          0: { g1: 0, g2: 1.2, g3: 2.7, g4: 4.7, c1: 900 },
+          1: { g1: -1.0, g2: 0.35, g3: 2.3, g4: 5.2, c1: 300 }, // panel stoi od początku, kamera na panelu
+        };
+        const T = TL[K] || TL[0];
+        const CDUR = 1300;
+        ["g1", "g2", "g3", "g4"].forEach((k) =>
+          card.style.setProperty("--" + k, T[k] + "s"),
+        );
+        card.style.setProperty("--c1s", T.c1 / 1000 + "s");
+        card.style.setProperty("--cd", CDUR / 1000 + "s");
+
+        // liczby: grupy cyfr dopiero od 10 000 (3004, 85 365), przecinek dziesiętny
+        const num = (n) => {
+          const s = String(n);
+          return s.replace(".", ",").replace(/^\d{5,}/, (a) =>
+            a.replace(/\B(?=(\d{3})+$)/g, "\u00a0"),
+          );
+        };
+
+        // PANEL: „37,5% poleceń to pytania”
+        $("year").textContent = "#" + (D.rok || "");
+        const pr = Math.max(0, Math.min(100, +P.pytania_procent || 0));
+        const pr1 = Math.round(pr * 10) / 10;
+        const pct = $("pct");
+        pct.dataset.count = pr1;
+        if (!Number.isInteger(pr1)) pct.dataset.dec = 1;
+        pct.dataset.start = T.c1;
+        pct.dataset.dur = CDUR;
+        $("sub").textContent = "poleceń to pytania";
+
+        // SIATKA: w zaokrąglonym procencie kratek pytajnik, po kolei od lewego górnego rogu
+        const nq = Math.round(pr);
+        let gh = "";
+        for (let i = 0; i < 100; i++) {
+          const r = Math.floor(i / 10),
+            c = i % 10;
+          const rot = (((i * 47) % 13) - 6) * 6; // obrót każdej kratki przy wyskoku, stały dla numeru
+          const isQ = i < nq;
+          gh +=
+            '<div class="c' +
+            (isQ ? " q" : "") +
+            '" style="--w:' +
+            (r + c) +
+            ";--r:" +
+            rot +
+            "deg" +
+            (isQ ? ";--k:" + i : "") +
+            '">' +
+            (isQ ? '<i class="d"></i><i class="f"></i><b class="h">?</b>' : '<i class="d"></i>') +
+            "</div>";
+        }
+        $("grid").innerHTML = gh;
+
+        // ZWROTY PYTAJĄCE: dwa z największą liczbą, „zwrot” liczba · „zwrot” liczba
+        const pyt = (P.pytajace || [])
+          .filter((z) => z && z.tekst)
+          .slice()
+          .sort((a, b) => (+b.liczba || 0) - (+a.liczba || 0))
+          .slice(0, 2);
+        $("phIn").innerHTML = pyt
+          .map(
+            (z, i) =>
+              '<span class="ch" style="--d:' +
+              i * 0.22 +
+              's">\u201E' +
+              esc(z.tekst) +
+              "\u201D\u00a0" +
+              '<b class="n h">' +
+              esc(num(+z.liczba || 0)) +
+              "</b>" +
+              (i < pyt.length - 1 ? "\u00a0\u00b7" : "") +
+              "</span>",
+          )
+          .join(" ");
+        if (!pyt.length) $("ph").style.display = "none";
+        $("user").textContent = D.uzytkownik || "";
+
+        // UKŁAD: procent mieści się w panelu, zwroty w jednej linii (od 50 px w dół do 40 px, potem łamanie)
+        function layout() {
+          const nm = $("num");
+          nm.style.fontSize = "300px";
+          for (let fs = 300; fs > 160 && nm.scrollWidth > nm.clientWidth; fs -= 10)
+            nm.style.fontSize = fs - 10 + "px";
+          const ph = $("ph"),
+            inn = $("phIn");
+          let fs = 50;
+          ph.style.fontSize = fs + "px";
+          inn.style.whiteSpace = "nowrap";
+          while (inn.scrollWidth > inn.clientWidth && fs > 40)
+            ph.style.fontSize = --fs + "px";
+          if (inn.scrollWidth > inn.clientWidth) inn.style.whiteSpace = "normal";
+        }
+        layout();
+        if (document.fonts) document.fonts.ready.then(layout);
+        window.__layout = layout;
+
+        /* KAMERA. shot(x, y, zoom, obrót) ustawia kamerę tak, żeby punkt (x, y) karty był na środku kadru.
+     Prowadzenie to lista ujęć: [sekunda, ujęcie, sposób dojścia do następnego]. */
+        if (K !== 1) return;
+        const shot = (x, y, z, r = 0) =>
+          `translate(540px,960px) rotate(${r}deg) scale(${z}) translate(${-x}px,${-y}px)`;
+        const FULL = shot(540, 960, 1, 0);
+        const box = (el) => {
+          let x = 0,
+            y = 0,
+            e = el;
+          while (e && e !== cam) {
+            x += e.offsetLeft;
+            y += e.offsetTop;
+            e = e.offsetParent;
+          }
+          return { x, y, w: el.offsetWidth, h: el.offsetHeight };
+        };
+        const EO = "cubic-bezier(.2,.8,.2,1)",
+          IO = "cubic-bezier(.6,0,.4,1)",
+          BACK = "cubic-bezier(.3,1.4,.5,1)",
+          LIN = "linear";
+        let running = [];
+        // kadr nie wychodzi poza kartę
+        const cx = (x, z) => Math.max(540 / z, Math.min(1080 - 540 / z, x));
+        const cy = (y, z) => Math.max(960 / z, Math.min(1920 - 960 / z, y));
+
+        function path() {
+          const pn = box($("panel")),
+            g = box($("grid"));
+          const py = pn.y + pn.h / 2,
+            gy = g.y + g.h / 2;
+          const gz = Math.min(1.1, 1040 / g.w),
+            cz = 1.55;
+          const tlx = g.x + g.w * 0.28,
+            tly = g.y + g.h * 0.28;
+          return [
+            [0, shot(540, cy(py, 1.2), 1.2, -2.5), EO],
+            [1.5, shot(540, cy(py + 10, 1.13), 1.13, 0), IO],
+            [2.2, shot(cx(tlx, cz), cy(tly, cz), cz, 1.2), EO],
+            [3.3, shot(540, cy(gy, gz), gz, 0), LIN],
+            [4.6, shot(540, cy(gy, gz * 1.015), gz * 1.015, 0.5), BACK],
+            [5.3, FULL, LIN],
+          ];
+        }
+
+        card.addEventListener("play", () => {
+          running.forEach((r) => r.cancel());
+          running = [];
+          const pth = path();
+          const total = pth[pth.length - 1][0];
+          running.push(
+            cam.animate(
+              pth.map(([t, tr, e]) => ({
+                transform: tr,
+                offset: t / total,
+                easing: e,
+              })),
+              { duration: total * 1000, fill: "both" },
+            ),
+          );
+        });
+      })();
+    </script>
+    <script src="base.js"></script>
+  </body>
+</html>

@@ -1,0 +1,826 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AI Wrapped: typ pracy</title>
+    <script>
+      (function () {
+        var d = new URLSearchParams(location.search).get("d");
+        document.write('<script src="' + (d ? "dane-" + d : "dane") + '.js"><\/script>');
+      })();
+    </script>
+    <script src="znaki.js"></script>
+    <link rel="stylesheet" href="fonts.css" />
+    <link rel="stylesheet" href="base.css" />
+    <style>
+      /* KARTA TYP serii „limonka z pazurem”: zwierzę, które jest typem pracy, jako wielki znak pikselowy (bohater karty).
+   Szkielet z zaakceptowanej karty Tokeny (tokeny.html): pasek serii, siatka linii, kamera, stopka z nazwą użytkownika.
+   Na karcie tylko teksty z danych: DANE.teksty.typ.naglowek i DANE.teksty.typ.tresc oraz znak zwierzęcia
+   karty/znaki/<DANE.typ.znak>.svg (D-2026-12-19-63; bez pola znak: DANE.typ.plik bez „-a”/„-b”), wstawiony w kod strony
+   w kolorze akcentu, z sylwetką w kolorze tła pod spodem (promienie nie prześwitują przez oczy i inne dziury).
+   Znaki SVG są wbudowane w karty/znaki.js (generuje bin/znaki_js.py), więc karta działa też otwarta prosto z dysku (file://).
+   Bez znaku (znak "" albo nie ma go w znaki.js ani w pliku) karta pokazuje tylko tekst, bez znaku.
+   Nagłówek dzielony na granicy zdań: zdanie z nazwą zwierzęcia wyróżnione, reszta to puenta.
+
+   Adres:
+     ?p=1..6  zestaw kolorów (domyślnie 2: róż na czerni; 5-6 jaskrawe odwrócone),
+     ?k=0..2  prowadzenie kamery (domyślnie 1),
+     ?d=nazwa plik danych dane-<nazwa>.js (maly = Jeż),
+     ?static  gotowy kadr bez animacji.
+
+   Pierwsze zdanie treści, gdy ma liczbę („327 dni z rzędu.”), stoi w osobnej linii jako drugi bohater:
+   Bricolage, kolor akcentu, 1,5 raza większe. Te same słowa co w danych.
+
+   ANIMACJA (wszystkie k; przy k=1 puenta o 0,1 s później):
+     0-0,66 s   nagłówek stoi od pierwszej klatki, zakreślenie w kolorze karty przejeżdża przez zdanie z nazwą
+                (dwie warstwy: tekst zmienia kolor dokładnie pod krawędzią zakreślenia);
+     0,25-1,1 s odznaka spada z góry (pod paskiem serii i nagłówkiem), ugina się przy uderzeniu i dwa razy odbija;
+                w chwili uderzenia (0,63 s) błysk, wybuch pikseli, promienie rosną od skali 0,6, kadr raz się trzęsie;
+     1,05 s     po odznace przejeżdża połysk jak po naklejce holo (potem co 4,5 s);
+     1,4 s      puenta wbija się jak pieczątka;
+     2,6 s      słowa treści zapalają się po kolei; 5 s stopka razem z odjazdem kamery; dalej odznaka lekko się kołysze.
+   KAMERA (warstwa .cam):
+     k=1 „Nagłówek, uderzenie, lektura” (domyślne): od pierwszej klatki nagłówek w zbliżeniu 1,1;
+         w chwili uderzenia cięcie na odznakę (cała odznaka w kadrze; nagłówek albo cały poza kadrem, albo cały w kadrze),
+         cięcie z powrotem na nagłówek przed puentą, łagodny zjazd do kadru z całym tekstem (1,06),
+         4,9-5,6 s odjazd z odbiciem do pełnego kadru, który stoi do końca.
+     k=2 „Cięcia i najazdy”: pełny kadr; cięcie na odznakę przy uderzeniu, najazd na nagłówek przy pieczątce,
+         lekki najazd na cały tekst przy treści i odjazd do pełnego kadru razem ze stopką.
+     k=0 bez kamery.
+   W zbliżeniach widoczny tekst mieści się w kadrze w całości. */
+      .card {
+        --bg: #0a0a0a;
+        --fg: #fff;
+        --acc: #ff4fa3;
+        --ink: #0a0a0a;
+        --muted: rgba(255, 255, 255, 0.56);
+        --line: rgba(255, 255, 255, 0.15);
+        --ray: var(--acc);
+        --rayo: 0.3;
+        --gb: 0.5s;
+        --gl: 0.88s;
+        --gp: 1.6s;
+        --gt: 2.6s;
+        --gf: 3.9s;
+        color: var(--fg);
+      }
+      .cam {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1080px;
+        height: 1920px;
+        transform-origin: 0 0;
+        will-change: transform;
+      }
+
+      /* Trzęsienie zawartości karty: raz, gdy odznaka uderza (trzęsie się warstwa kamery, nie sama karta,
+         więc przy jaskrawym tle nie wychodzi czarny brzeg sceny) */
+      .go .cam {
+        animation: shake 0.32s linear calc(var(--gl) + 0.02s);
+      }
+      @keyframes shake {
+        0%,
+        100% {
+          translate: 0 0;
+          rotate: 0deg;
+        }
+        15% {
+          translate: -12px 9px;
+          rotate: -0.6deg;
+        }
+        35% {
+          translate: 10px -7px;
+          rotate: 0.5deg;
+        }
+        55% {
+          translate: -7px 4px;
+          rotate: -0.3deg;
+        }
+        75% {
+          translate: 4px -2px;
+        }
+      }
+
+      /* pasek serii nad spadającą odznaką */
+      .top {
+        z-index: 4;
+      }
+
+      /* NAGŁÓWEK: zdanie z nazwą zwierzęcia wyróżnione, puenta pod nim */
+      .hd {
+        position: absolute;
+        left: 72px;
+        right: 72px;
+        top: 168px;
+        z-index: 3;
+      }
+      .l1 {
+        position: relative;
+        font-size: 86px;
+        line-height: 1.24;
+        text-wrap: balance;
+      }
+      /* dwie warstwy o tym samym łamaniu: spód (zwykły tekst) i wierzch (zakreślenie z tekstem w kolorze tła);
+         wierzch odsłania jeden clip-path, więc tekst zmienia kolor dokładnie pod krawędzią zakreślenia */
+      .l1t {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+      }
+      .hl,
+      .hl0 {
+        padding: 0.02em 0.14em;
+        margin: 0 -0.04em;
+        border-radius: 0.14em;
+        -webkit-box-decoration-break: clone;
+        box-decoration-break: clone;
+      }
+      .hl0 {
+        color: var(--fg);
+      }
+      .hl {
+        color: var(--ink);
+        background: var(--acc);
+      }
+      .go .l1t {
+        animation: wipe 0.6s cubic-bezier(0.6, 0, 0.3, 1) 0.06s both;
+      }
+      @keyframes wipe {
+        from {
+          clip-path: inset(-12px 100% -12px -12px);
+        }
+        to {
+          clip-path: inset(-12px calc(100% - var(--hw, 100%)) -12px -12px);
+        }
+      }
+      .l2 {
+        margin-top: 58px;
+        font-size: 56px;
+        line-height: 1.12;
+        text-wrap: balance;
+      }
+      .l2 span {
+        display: inline-block;
+        transform-origin: 0 60%;
+      }
+      .go .l2 span {
+        animation: stamp 0.45s linear var(--gp) both;
+      }
+      @keyframes stamp {
+        0% {
+          opacity: 0;
+          transform: scale(var(--ss, 1.15)) rotate(-4deg) translateY(-14px);
+          animation-timing-function: cubic-bezier(0.5, 0, 1, 0.6);
+        }
+        30% {
+          opacity: 1;
+          transform: scale(0.95) rotate(1deg);
+          animation-timing-function: ease-out;
+        }
+        55% {
+          transform: scale(1.03) rotate(-0.4deg);
+        }
+        100% {
+          opacity: 1;
+          transform: none;
+        }
+      }
+
+      /* ODZNAKA: strefa między nagłówkiem a treścią, rozmiar liczony w layout() */
+      .bz {
+        position: absolute;
+        left: 0;
+        width: 1080px;
+        z-index: 2;
+      }
+      .bd,
+      .rays,
+      .flash {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: var(--bs, 900px);
+        height: var(--bs, 900px);
+        margin: calc(var(--bs, 900px) / -2) 0 0 calc(var(--bs, 900px) / -2);
+      }
+      .rays {
+        width: calc(var(--bs, 900px) * 1.4);
+        height: calc(var(--bs, 900px) * 1.4);
+        margin: calc(var(--bs, 900px) * -0.7) 0 0 calc(var(--bs, 900px) * -0.7);
+        border-radius: 50%;
+        background: repeating-conic-gradient(var(--ray) 0deg 6deg, transparent 6deg 20deg);
+        -webkit-mask-image: radial-gradient(closest-side, #000 50%, transparent 100%);
+        mask-image: radial-gradient(closest-side, #000 50%, transparent 100%);
+        opacity: var(--rayo);
+      }
+      .go .rays {
+        animation:
+          rayin 1.3s cubic-bezier(0.15, 0.85, 0.25, 1) var(--gl) both,
+          spin 40s linear var(--gl) infinite;
+      }
+      @keyframes rayin {
+        0% {
+          opacity: 0;
+          scale: 0.6;
+        }
+        25% {
+          opacity: calc(var(--rayo) * 2.6);
+        }
+        100% {
+          opacity: var(--rayo);
+          scale: 1;
+        }
+      }
+      @keyframes spin {
+        from {
+          rotate: -60deg;
+        }
+        to {
+          rotate: 300deg;
+        }
+      }
+      .flash {
+        border-radius: 50%;
+        background: radial-gradient(closest-side, #fff 0%, rgba(255, 255, 255, 0.85) 35%, transparent 100%);
+        opacity: 0;
+        pointer-events: none;
+        z-index: 3;
+      }
+      .go .flash {
+        animation: flash 0.42s ease-out var(--gl) both;
+      }
+      @keyframes flash {
+        0% {
+          opacity: 0;
+          transform: scale(0.3);
+        }
+        12% {
+          opacity: 0.8;
+          transform: scale(0.75);
+        }
+        100% {
+          opacity: 0;
+          transform: scale(1.2);
+        }
+      }
+      .bd {
+        transform-origin: 50% 90%;
+      }
+      .go .bd {
+        animation: drop 0.9s linear var(--gb) both;
+      }
+      @keyframes drop {
+        0% {
+          opacity: 0;
+          transform: translateY(-1150px) rotate(-14deg) scale(1.06);
+          animation-timing-function: cubic-bezier(0.4, 0, 0.9, 0.6);
+        }
+        0.1% {
+          opacity: 1;
+        }
+        42% {
+          transform: translateY(0) rotate(0) scale(1.1, 0.86);
+          animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1);
+        }
+        58% {
+          transform: translateY(-96px) rotate(4deg) scale(0.95, 1.06);
+          animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.6);
+        }
+        74% {
+          transform: translateY(0) rotate(-1.2deg) scale(1.04, 0.96);
+          animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1);
+        }
+        88% {
+          transform: translateY(-16px) rotate(0.5deg) scale(0.99, 1.01);
+        }
+        100% {
+          transform: none;
+        }
+      }
+      .fl {
+        position: absolute;
+        inset: 0;
+      }
+      .go .fl {
+        animation: float 4.2s ease-in-out var(--gf) infinite;
+      }
+      @keyframes float {
+        0%,
+        100% {
+          transform: none;
+        }
+        50% {
+          transform: translateY(-12px) rotate(-1.2deg);
+        }
+      }
+      .fl > div,
+      .fl img {
+        position: absolute;
+        inset: 0;
+      }
+      .fl img {
+        width: 100%;
+        height: 100%;
+        display: block;
+        user-select: none;
+        -webkit-user-drag: none;
+      }
+      /* znak: siatka 11 x 11 kratek na środku pudełka odznaki; kratka --zc w pełnych pikselach (layout()) */
+      .fl svg {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: calc(var(--zc, 64px) * 11);
+        height: calc(var(--zc, 64px) * 11);
+        margin: calc(var(--zc, 64px) * -5.5) 0 0 calc(var(--zc, 64px) * -5.5);
+        display: block;
+        color: var(--acc);
+      }
+      /* sylwetka znaku (kształt z zamkniętymi dziurami) w kolorze tła, pod kratkami znaku */
+      .fl .sy {
+        fill: var(--bg);
+      }
+      .im {
+        filter: drop-shadow(0 26px 40px rgba(0, 0, 0, 0.45));
+      }
+      /* połysk: rozjaśniona kopia odznaki albo biała kopia znaku widoczna tylko w ukośnym pasku (tylko na kształcie) */
+      .shn {
+        clip-path: polygon(-34% 0, -14% 0, -44% 100%, -64% 100%);
+      }
+      .shn img {
+        filter: brightness(1.7) saturate(0.7);
+        opacity: 0.75;
+      }
+      .shn svg {
+        color: #fff;
+        opacity: 0.45;
+      }
+      .go .shn {
+        animation:
+          shine 0.85s ease-in-out calc(var(--gl) + 0.42s) both,
+          shine2 4.5s ease-in-out calc(var(--gf) + 1.2s) infinite;
+      }
+      @keyframes shine {
+        from {
+          clip-path: polygon(-34% 0, -14% 0, -44% 100%, -64% 100%);
+        }
+        to {
+          clip-path: polygon(164% 0, 184% 0, 154% 100%, 134% 100%);
+        }
+      }
+      @keyframes shine2 {
+        0% {
+          clip-path: polygon(-34% 0, -14% 0, -44% 100%, -64% 100%);
+        }
+        20%,
+        100% {
+          clip-path: polygon(164% 0, 184% 0, 154% 100%, 134% 100%);
+        }
+      }
+      /* wybuch pikseli przy uderzeniu (znikają, w gotowym kadrze ich nie ma) */
+      .pxs {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 0;
+        height: 0;
+        z-index: 1;
+      }
+      .px {
+        position: absolute;
+        left: -18px;
+        top: -18px;
+        width: 36px;
+        height: 36px;
+        background: var(--c);
+        opacity: 0;
+      }
+      .go .px {
+        animation: burst 0.95s cubic-bezier(0.1, 0.75, 0.3, 1) calc(var(--gl) + 0.02s) both;
+      }
+      @keyframes burst {
+        0% {
+          opacity: 0;
+          transform: translate(0, 0) scale(1.4);
+        }
+        6% {
+          opacity: 1;
+        }
+        70% {
+          opacity: 1;
+        }
+        100% {
+          opacity: 0;
+          transform: translate(var(--x), var(--y)) rotate(var(--r)) scale(0.5);
+        }
+      }
+
+      /* TREŚĆ: słowa zapalają się po kolei */
+      .tr {
+        position: absolute;
+        left: 72px;
+        right: 72px;
+        font-size: 50px;
+        line-height: 1.3;
+        font-weight: 500;
+        text-wrap: pretty;
+        z-index: 3;
+      }
+      .tn {
+        font-size: 1.5em;
+        line-height: 1.1;
+        color: var(--acc);
+        text-wrap: balance;
+        margin-bottom: 0.3em;
+      }
+      .go .tr .w {
+        animation: word 0.34s ease-out calc(var(--gt) + var(--i) * 0.05s) both;
+      }
+      @keyframes word {
+        0% {
+          opacity: 0;
+          text-shadow: 0 0 22px var(--acc);
+        }
+        50% {
+          opacity: 1;
+        }
+        100% {
+          text-shadow: none;
+        }
+      }
+      .foot span:last-child {
+        color: var(--fg);
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <div class="card" id="card" title="Kliknij albo naciśnij R, żeby odtworzyć animację od początku">
+        <div class="cam" id="cam">
+          <i class="ln v" style="left: 48px"></i><i class="ln v" style="left: 1031px"></i>
+          <i class="ln h" style="top: 126px"></i><i class="ln h" style="top: 1806px"></i>
+
+          <div class="top in" style="--d: 0.05s">
+            <b class="h"><i data-mark></i>AI Wrapped</b><span id="year"></span>
+          </div>
+
+          <div class="hd" id="hd">
+            <div class="l1 h" id="l1"></div>
+            <div class="l2 h" id="l2"></div>
+          </div>
+
+          <div class="bz" id="bz">
+            <div class="rays"></div>
+            <div class="pxs" id="pxs"></div>
+            <div class="bd" id="bd">
+              <div class="fl">
+                <div class="im" id="im"></div>
+                <div class="shn" id="shn"></div>
+              </div>
+              <div class="flash"></div>
+            </div>
+          </div>
+
+          <div class="tr" id="tr"></div>
+
+          <div class="foot in" style="--d: var(--gf)">
+            <span id="user"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      (() => {
+        const $ = (id) => document.getElementById(id);
+        const q = new URLSearchParams(location.search),
+          card = $("card"),
+          cam = $("cam");
+        const D = window.DANE || {},
+          TY = D.typ || {},
+          TX = (D.teksty && D.teksty.typ) || {};
+        const esc = (s) =>
+          String(s == null ? "" : s).replace(
+            /[&<>"]/g,
+            (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
+          );
+
+        // Zestawy kolorów jak w całej serii: 1-4 ciemne (czarne tło i neon), 5-6 jaskrawe (neonowe tło, czarny tekst).
+        // Domyślnie 2 (róż na czerni): pastelowa odznaka (lila, mięta, brzoskwinia) najmocniej świeci na czerni,
+        // a róż jest z tej samej rodziny co jej obwódki.
+        const NEON = { 1: "#D6FF2E", 2: "#FF4FA3", 3: "#FF6A2B", 4: "#3FE0FF", 5: "#FFD60A", 6: "#FF5FA8" };
+        const p = NEON[+q.get("p")] ? +q.get("p") : 2,
+          neon = NEON[p];
+        const vars =
+          p >= 5
+            ? {
+                bg: neon,
+                fg: "#0A0A0A",
+                acc: "#0A0A0A",
+                ink: neon,
+                muted: "rgba(0,0,0,.75)",
+                line: "rgba(0,0,0,.22)",
+                ray: "#FFFFFF",
+                rayo: "0.4",
+              }
+            : { acc: neon };
+        for (const k in vars) card.style.setProperty("--" + k, vars[k]);
+
+        // Oś czasu dla każdego prowadzenia kamery (sekundy): gb odznaka spada, gl uderza, gp puenta, gt treść, gf stopka
+        const K = q.has("k") ? +q.get("k") || 0 : 1;
+        const TL = {
+          0: { gb: 0.25, gp: 1.4, gt: 2.6, gf: 5.0 },
+          1: { gb: 0.25, gp: 1.5, gt: 2.6, gf: 5.0 },
+          2: { gb: 0.25, gp: 1.4, gt: 2.6, gf: 5.0 },
+        };
+        const T = TL[K] || TL[0];
+        T.gl = T.gb + 0.38; // uderzenie: 42% z 0,9 s spadania
+        for (const k in T) card.style.setProperty("--" + k, T[k] + "s");
+
+        // Twarde spacje tylko na karcie (dane zostają dosłowne): liczba nie odrywa się od słowa przed i po niej,
+        // krótkie przyimki i spójniki łączą się z następnym słowem, w każdym zdaniu dwa pierwsze i dwa ostatnie
+        // słowa trzymają się razem (żadne słowo nie zostaje samo w ostatniej linii).
+        const glue = (t) => {
+          let o = String(t || "").replace(/[«»]/g, "");
+          for (let k = 0; k < 2; k++) {
+            o = o
+              .replace(/(\S)[ \t]+(?=\d)/g, "$1\u00a0")
+              .replace(/(\d[\d%]*)[ \t]+(?=\S)/g, "$1\u00a0")
+              .replace(/(^|[\s\u00a0])(w|z|i|a|o|u|na|ze|do|od|po|za|we|że)[ \t]+/gi, "$1$2\u00a0");
+          }
+          return o
+            .replace(/(^|[.!?…][ \t]+)([^\s]+)[ \t]+(?=\S)/g, "$1$2\u00a0")
+            .replace(/[ \t]+([^\s]+[.!?…]+)(?=[ \t]|$)/g, "\u00a0$1")
+            .replace(/[ \t]+([^\s]+)\s*$/, "\u00a0$1");
+        };
+
+        // NAGŁÓWEK: podział na granicy zdań. Wyróżnione jest zdanie z nazwą zwierzęcia (zwykle pierwsze),
+        // reszta idzie jako puenta. Bez nazwy w tekście: wyróżnione pierwsze zdanie.
+        const nag = String(TX.naglowek || "").trim();
+        const zd = nag.match(/[^.!?…]+(?:[.!?…]+|$)\s*/g) || [];
+        const zw = String(TY.zwierze || "").toLowerCase();
+        let ki = zw ? zd.findIndex((s) => s.toLowerCase().includes(zw)) : -1;
+        if (ki < 0) ki = 0;
+        const z1 = zd.slice(0, ki + 1).join("").trim(),
+          z2 = zd.slice(ki + 1).join("").trim();
+        $("l1").innerHTML = z1
+          ? '<span class="hl0" id="hl0">' + esc(glue(z1)) + '</span><div class="l1t" aria-hidden="true"><span class="hl" id="hl">' +
+            esc(glue(z1)) + "</span></div>"
+          : "";
+        $("l2").innerHTML = z2 ? '<span id="l2s">' + esc(glue(z2)) + "</span>" : "";
+        if (!z2) $("l2").style.display = "none";
+
+        // TREŚĆ: dosłownie, słowo po słowie. Pierwsze zdanie z liczbą idzie do osobnej linii (drugi bohater).
+        // Tylko w treści krótkie słowo po przecinku łączy się z następnym („urlop, Ty dokładasz”).
+        let wi = 0;
+        const wspan = (t) =>
+          glue(t)
+            .replace(/,[ \t]+(\p{L}{1,2})[ \t]+/gu, ", $1\u00a0")
+            .split(/([ \t\n]+)/)
+            .map((x) =>
+              /^[ \t\n]+$/.test(x) || !x ? x : '<span class="w" style="--i:' + wi++ + '">' + esc(x) + "</span>",
+            )
+            .join("");
+        const tresc = String(TX.tresc || "").trim();
+        const m1 = tresc.match(/^[^.!?…]*\d[^.!?…]*[.!?…]+(?=\s|$)/);
+        const tn = m1 ? m1[0] : "",
+          tz = (m1 ? tresc.slice(tn.length) : tresc).trim();
+        $("tr").innerHTML =
+          (tn ? '<div class="tn h" id="tn">' + wspan(tn) + "</div>" : "") +
+          (tz ? '<div class="tz" id="tz">' + wspan(tz) + "</div>" : "");
+
+        // ZNAK zwierzęcia (D-2026-12-19-63): znaki/<znak>.svg (wbudowany w znaki.js) wstawiony w kod strony. Nazwa z DANE.typ.znak, a w danych
+        // bez tego pola z DANE.typ.plik bez „-a”/„-b”. Znak "" (zloz_karty.py: brak pliku) albo nieudane wczytanie:
+        // brak znaku w pliku znaki.js albo na dysku: bez znaku (znak chowa się, karta zostaje bez bohatera).
+        const odznaka = () => {
+          $("bd").style.display = "none";
+        };
+        const ZN = "znak" in TY ? String(TY.znak || "") : String(TY.plik || "").replace(/-[ab]$/, "");
+        if (ZN)
+          znakSvg(ZN)
+            .then((t) => wstawZnak(t) || odznaka())
+            .catch(odznaka);
+        else odznaka();
+        // Z pliku biorę tylko viewBox i ścieżki (d, fill-rule). W #im pod kratkami znaku leży sylwetka: kratki, do których
+        // tło nie dochodzi z zewnątrz siatki (zalewanie od brzegu, sąsiedzi w 4 kierunkach), czyli kształt z dziurami.
+        function wstawZnak(txt) {
+          const NS = "http://www.w3.org/2000/svg";
+          const src = new DOMParser().parseFromString(txt, "image/svg+xml").documentElement;
+          const ps = src && src.nodeName === "svg" ? [...src.querySelectorAll("path")] : [];
+          const vb = String((src && src.getAttribute("viewBox")) || "").trim().split(/[\s,]+/).map(Number);
+          if (!ps.length || vb.length !== 4 || !vb.every(isFinite) || vb[2] < 1 || vb[3] < 1) return false;
+          const svg = () => {
+            const s = document.createElementNS(NS, "svg");
+            s.setAttribute("viewBox", vb.join(" "));
+            s.setAttribute("shape-rendering", "crispEdges");
+            s.setAttribute("fill", "currentColor");
+            s.setAttribute("aria-hidden", "true");
+            for (const p of ps) {
+              const c = s.appendChild(document.createElementNS(NS, "path"));
+              c.setAttribute("d", p.getAttribute("d") || "");
+              if (p.getAttribute("fill-rule")) c.setAttribute("fill-rule", p.getAttribute("fill-rule"));
+            }
+            return s;
+          };
+          const im = svg();
+          $("im").replaceChildren(im);
+          const [x0, y0] = vb,
+            W = Math.round(vb[2]) + 2,
+            H = Math.round(vb[3]) + 2,
+            pt = new DOMPoint();
+          // siatka z ramką jednej pustej kratki; 1 = kratka znaku, 2 = tło osiągalne z zewnątrz
+          const g = new Uint8Array(W * H);
+          for (let y = 1; y < H - 1; y++)
+            for (let x = 1; x < W - 1; x++) {
+              pt.x = x0 + x - 0.5;
+              pt.y = y0 + y - 0.5;
+              if ([...im.children].some((c) => c.isPointInFill(pt))) g[y * W + x] = 1;
+            }
+          const st = [0];
+          g[0] = 2;
+          while (st.length) {
+            const i = st.pop(),
+              x = i % W,
+              y = (i - x) / W;
+            for (const j of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, y > 0 ? i - W : -1, y < H - 1 ? i + W : -1])
+              if (j >= 0 && !g[j]) {
+                g[j] = 2;
+                st.push(j);
+              }
+          }
+          let d = "";
+          for (let y = 1; y < H - 1; y++)
+            for (let x = 1; x < W - 1; x++) {
+              if (g[y * W + x] === 2 || (x > 1 && g[y * W + x - 1] !== 2)) continue;
+              let n = 0;
+              while (x + n < W - 1 && g[y * W + x + n] !== 2) n++;
+              d += "M" + (x0 + x - 1) + " " + (y0 + y - 1) + "h" + n + "v1h-" + n + "z";
+            }
+          const sy = document.createElementNS(NS, "path");
+          sy.setAttribute("class", "sy");
+          sy.setAttribute("d", d);
+          im.insertBefore(sy, im.firstChild);
+          $("shn").replaceChildren(svg());
+          return true;
+        }
+        // piksele wybuchu: pastelowe jak odznaka, plus kolor karty
+        const PC = ["#C9B6FF", "#A8F0D8", "#FFC4A8", "#FFB3D6", "#FFE9A0", "var(--acc)"];
+        let px = "";
+        for (let i = 0; i < 16; i++) {
+          const a = (i / 16) * Math.PI * 2 + (i % 2 ? 0.2 : -0.1),
+            r = 420 + ((i * 97) % 5) * 60;
+          px +=
+            '<i class="px" style="--c:' + PC[i % PC.length] + ";--x:" + Math.round(Math.cos(a) * r) + "px;--y:" +
+            Math.round(Math.sin(a) * r * 0.9) + "px;--r:" + ((i * 53) % 180) + 'deg"></i>';
+        }
+        $("pxs").innerHTML = px;
+
+        $("year").textContent = "#" + (D.rok || "");
+        $("user").textContent = D.uzytkownik || "";
+
+        // UKŁAD: nagłówek od góry, treść przy dole, odznaka bierze całe miejsce pomiędzy
+        const HD_TOP = 168,
+          TR_BOTTOM = 1760,
+          GAP = 30,
+          ZF = 0.8;
+        function fitLines(el, fs, min, maxLines) {
+          el.style.fontSize = fs + "px";
+          const lh = () => parseFloat(getComputedStyle(el).lineHeight);
+          while (fs > min && el.offsetHeight > lh() * maxLines + 2) el.style.fontSize = --fs + "px";
+          return fs;
+        }
+        function layout() {
+          const hd = $("hd"),
+            tr = $("tr"),
+            bz = $("bz");
+          fitLines($("l1"), 86, 62, 2);
+          fitLines($("l2"), 56, 44, 2);
+          // treść (z linią liczby) najwyżej ok. 400 px wysokości; czcionka nie schodzi poniżej 40 px
+          let tf = 50;
+          tr.style.fontSize = tf + "px";
+          while (tf > 40 && tr.offsetHeight > 400) tr.style.fontSize = --tf + "px";
+          // szerokość zakreślenia: do prawego końca najdłuższego wiersza (wierzch odsłania się tylko po tekście)
+          const hl = $("hl");
+          if (hl) {
+            const l1r = $("l1").getBoundingClientRect(),
+              sc = l1r.width / $("l1").offsetWidth || 1;
+            const right = Math.max(...[...hl.getClientRects()].map((q) => q.right));
+            $("l1").style.setProperty("--hw", Math.ceil((right - l1r.left) / sc + 14) + "px");
+          }
+          const hb = HD_TOP + hd.offsetHeight;
+          const trTop = TR_BOTTOM - tr.offsetHeight;
+          tr.style.top = trTop + "px";
+          const zt = hb + GAP,
+            zh = trTop - GAP - zt;
+          bz.style.top = zt + "px";
+          bz.style.height = zh + "px";
+          // obraz ma przezroczysty margines co najmniej 2,4% z każdej strony, więc pudełko może być o 4% większe od strefy
+          const bs = Math.round(Math.min(1040, zh * 1.04));
+          card.style.setProperty("--bs", bs + "px");
+          // znak: ZF pudełka, kratka w pełnych pikselach
+          card.style.setProperty("--zc", Math.max(1, Math.floor((bs * ZF) / 11)) + "px");
+          // pieczątka puenty: największa skala, przy której wiersz nie wychodzi poza prawą krawędź treści
+          const l2s = $("l2s");
+          if (l2s) card.style.setProperty("--ss", Math.min(1.4, 920 / Math.max(1, l2s.offsetWidth)).toFixed(3));
+        }
+        layout();
+        if (document.fonts) document.fonts.ready.then(layout);
+        window.__layout = layout;
+
+        /* KAMERA. shot(x, y, zoom, obrót) ustawia kamerę tak, żeby punkt (x, y) karty był na środku kadru. */
+        if (!K || !TL[K]) return;
+        const shot = (x, y, z, r = 0) =>
+          `translate(540px,960px) rotate(${r}deg) scale(${z}) translate(${-x}px,${-y}px)`;
+        const FULL = shot(540, 960, 1, 0);
+        const box = (el) => {
+          let x = 0,
+            y = 0,
+            e = el;
+          while (e && e !== cam) {
+            x += e.offsetLeft;
+            y += e.offsetTop;
+            e = e.offsetParent;
+          }
+          return { x, y, w: el.offsetWidth, h: el.offsetHeight };
+        };
+        const EO = "cubic-bezier(.2,.8,.2,1)",
+          IO = "cubic-bezier(.6,0,.4,1)",
+          BACK = "cubic-bezier(.3,1.4,.5,1)",
+          LIN = "linear";
+        const cy = (y, z) => Math.max(960 / z, Math.min(1920 - 960 / z, y));
+        let running = [];
+
+        function path() {
+          const h = box($("hd")),
+            hb = h.y + h.h,
+            b = box($("bz")),
+            bc = b.y + b.h / 2,
+            t = box($("tr")),
+            tb = t.y + t.h;
+          // uderzenie: cała odznaka w kadrze (zoom najwyżej 1040 / widoczna część odznaki); nagłówek cały poza kadrem,
+          // a gdy się nie da, kadr od górnej krawędzi karty z całym nagłówkiem (wtedy zoom najwyżej 1,12)
+          const bsz = parseFloat(getComputedStyle(card).getPropertyValue("--bs")) || 1000;
+          const pz = Math.min(1.3, 1040 / (bsz * 0.9));
+          const punch = (k, r) => {
+            let z = pz * k;
+            const yo = hb + 14 + 960 / z;
+            if (yo + 960 / z <= 1920) return shot(540, Math.max(bc, yo), z, r);
+            z = Math.min(z, 1.12);
+            return shot(540, 960 / z, z, Math.max(-0.6, Math.min(0.6, r))); // mały obrót, żeby rogi nie ucinały paska serii
+          };
+          // nagłówek: kadr od górnej krawędzi karty, cała szerokość tekstu w kadrze (zoom do 1,12)
+          const head = (z, r = 0) => shot(540, 960 / z, z, r);
+          // cały tekst: kadr od górnej krawędzi karty, pasek serii, nagłówek i treść w całości, stopka poza kadrem
+          const all = (z, r = 0) => shot(540, 960 / z, z, r);
+          const L = T.gl;
+          if (K === 1)
+            return [
+              [0, head(1.1, 1.5), EO],
+              [L - 0.001, head(1.07, 0), LIN],
+              [L, punch(1, 1.6), EO],
+              [L + 0.55, punch(1.03, -0.4), LIN],
+              [L + 0.551, head(1.1, 0), EO],
+              [T.gt - 0.5, head(1.08, 0.3), IO],
+              [T.gt + 0.3, all(1.06, 0), LIN],
+              [4.9, all(1.065, 0.4), BACK],
+              [5.6, FULL, LIN],
+            ];
+          const hz = Math.min(1.12, 1040 / (h.w + 40));
+          return [
+            [0, FULL, LIN],
+            [L - 0.001, FULL, LIN],
+            [L, punch(1, -2), EO],
+            [L + 0.5, punch(1.03, -1), LIN],
+            [L + 0.501, FULL, LIN],
+            [T.gp - 0.001, FULL, LIN],
+            [T.gp, head(hz, 1.2), EO],
+            [T.gp + 0.55, head(hz, 0.4), LIN],
+            [T.gp + 0.551, FULL, LIN],
+            [T.gt - 0.001, FULL, LIN],
+            [T.gt, all(1.06, -0.6), EO],
+            [T.gf - 0.1, all(1.07, 0), BACK],
+            [T.gf + 0.6, FULL, LIN],
+          ];
+        }
+
+        card.addEventListener("play", () => {
+          running.forEach((r) => r.cancel());
+          running = [];
+          const pth = path();
+          const total = pth[pth.length - 1][0];
+          running.push(
+            cam.animate(
+              pth.map(([t, tr, e]) => ({ transform: tr, offset: t / total, easing: e })),
+              { duration: total * 1000, fill: "both" },
+            ),
+          );
+        });
+      })();
+    </script>
+    <script src="base.js"></script>
+  </body>
+</html>
