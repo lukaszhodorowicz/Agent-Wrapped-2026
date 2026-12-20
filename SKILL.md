@@ -26,7 +26,6 @@ Gdy skrypt skończy się błędem: powiedz jednym prostym zdaniem, co się nie u
 - **Nie czytasz historii rozmów.** Nie otwierasz plików historii, nie cytujesz poleceń użytkownika, nie wypisujesz ich do logów. Liczy skrypt; w wynikach są tylko liczby i klucze ze stałych list.
 - **Bez zgody nic nie wychodzi z komputera.** Jedyny wyjątek to porównanie z innymi (krok 4) po wyraźnym „tak”: wtedy `bin/porownaj.py` wysyła losowy numer instalacji, rok i liczbę tokenów.
 - **Teksty kart są zatwierdzone.** Idą dosłownie z `dane/teksty.json`. Nie poprawiasz ich i nie dopisujesz słów.
-- **Losujesz naprawdę.** Gdy krok mówi „wylosuj”, losujesz kodem.
 - **Płeć rozpoznajesz Ty**, nie skrypt: z imienia, sposobu pisania, tego, co wiesz o użytkowniku. Gdy nie wiesz: `?` (forma neutralna); w poleceniu pisz go w cudzysłowie, `--plec '?'`, bo powłoka zsh (domyślna na Macu) traktuje gołe `?` jak wzorzec pliku.
 
 Wszystkie polecenia uruchamiasz z katalogu skilla (tam, gdzie leży ten plik). `R` niżej to rok podsumowania (domyślnie bieżący).
