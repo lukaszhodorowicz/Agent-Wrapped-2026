@@ -10,7 +10,7 @@ AI Wrapped, czyli podsumowanie roku pracy z agentem AI w stylu Spotify Wrapped. 
 
 Lokalną stronę, na której oglądasz swój film. Dwa przyciski pobierają film i obrazy kart (plik ZIP z obrazami PNG). Te same pliki leżą w folderze `~/AI-Wrapped-2026/`:
 
-- **film** 9:16 (1080 × 1920, ok. półtorej minuty) z Twoich kart, z przejściami między nimi, przyspieszony 1,23 raza,
+- **film** 9:16 (1080 × 1920, ok. półtorej minuty) z Twoich kart, z przejściami między nimi i podkładem muzycznym, przyspieszony 1,23 raza,
 - **obraz każdej karty** (PNG), także spakowane w jeden plik ZIP.
 
 Karty po kolei: Okładka, Tokeny, Udział agentów (gdy używasz co najmniej dwóch), Seria dni (kalendarz roku w 3D), Polecenia dziennie, Powiedzonka (które zwroty ze stałej listy najczęściej piszesz agentowi; karta ma jeden z 20 układów), Rodzaj pracy, Typ (jedno z 27 zwierząt, każde z pikselowym rysunkiem), Porównanie z innymi (tylko za zgodą; gdy uczestników jest co najmniej 100, tylko przy wyniku w lepszej połowie) i Karta postaci.
@@ -48,6 +48,6 @@ Skill jest już zainstalowany? Napisz `zrób mój rok z agentem`.
 
 ## Licencja i podziękowania
 
-Kod: [MIT](LICENSE). Czcionki Bricolage Grotesque i Figtree (wbudowane w `karty/fonts.css`): SIL Open Font License 1.1, teksty licencji w `licencje/`. Ikony agentów: [Lobe Icons](https://github.com/lobehub/lobe-icons) (MIT). Nazwy i znaki Claude Code, Codex i Antigravity należą do ich właścicieli; to niezależny projekt, bez związku z Anthropic, OpenAI ani Google.
+Kod: [MIT](LICENSE). Czcionki Bricolage Grotesque i Figtree (wbudowane w `karty/fonts.css`): SIL Open Font License 1.1, teksty licencji w `licencje/`. Ikony agentów: [Lobe Icons](https://github.com/lobehub/lobe-icons) (MIT). Muzyka w filmie: wygenerowana modelem Google Lyria 3 Pro, warunki użycia w `licencje/MUZYKA.md`. Nazwy i znaki Claude Code, Codex i Antigravity należą do ich właścicieli; to niezależny projekt, bez związku z Anthropic, OpenAI ani Google.
 
 Autor: [Łukasz Hodorowicz](https://lukaszhodorowicz.pl).

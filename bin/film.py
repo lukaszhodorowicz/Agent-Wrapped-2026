@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Film z całej serii kart AI Wrapped: jedno MP4 9:16 (1080 x 1920, 30 kl./s, h264, bez dźwięku).
+"""Film z całej serii kart AI Wrapped: jedno MP4 9:16 (1080 x 1920, 30 kl./s, h264, z muzyką z dane/muzyka.mp3 albo bez dźwięku).
 
 Karty idą po kolei, między nimi przejścia z zatwierdzonego wzoru (karty/film.html, kopia MOVES z
 szablon-zatwierdzony/przejscia.html). Kolejność, przejścia i czasy kart są w dane/film.json.
@@ -19,6 +19,10 @@ Jak to działa
    przejście na tym samym wirtualnym zegarze i robi zrzut każdej klatki.
 5. Składanie: ffmpeg (libx264, yuv420p, BT.709), potem sprawdzenie ffprobe i framemd5. Bez ffprobe klatki, wymiary
    i kl./s liczy sam ffmpeg (ffmpeg -c copy -f null -); wymagany jest tylko ffmpeg.
+6. Muzyka: gdy dane/film.json ma "muzyka" (domyślnie dane/muzyka.mp3) i nie ma --bez-muzyki, jeden przebieg ffmpeg
+   podkłada ją pod gotowy film: wideo bez ponownego kodowania, dźwięk AAC 192 kb/s, 48 kHz, stereo, docięty do długości
+   filmu (krótszą muzykę zapętla) i wyciszony przez ostatnie "muzyka_wyciszenie_s" sekund. Potem to samo sprawdzenie
+   klatek co w punkcie 5. Brak pliku muzyki to ostrzeżenie: film zostaje bez dźwięku.
 
 Z --zwolnij N karty nagrywa zamiast tego klatki.py: prawdziwy zegar zwolniony N razy i nagranie
 ekranu (jak klatki.py --zwolnij); czasy kart i tak liczy przebieg na wirtualnym zegarze, bez zrzutów.
@@ -35,6 +39,7 @@ Przykłady:
   film.py --wyjscie ~/film/ai-wrapped.mp4
   film.py --wyjscie ~/film/ai-wrapped.mp4 --karty-osobno ~/film/karty
   film.py --wyjscie /tmp/f.mp4 --tempo 1
+  film.py --wyjscie /tmp/f.mp4 --bez-muzyki
   film.py --wyjscie /tmp/proba.mp4 --tylko 1-2 --arkusze
   film.py --wyjscie /tmp/proba.mp4 --tylko tokeny,agenci --zwolnij 8
   film.py --wyjscie /tmp/f.mp4 --dane karty/dane.js   # przykład z repozytorium (@ania.pisze)
@@ -243,8 +248,8 @@ def sprawdz_mp4(plik: Path, oczekiwane_klatki, fps):
         out = subprocess.run([narzedzia.ffmpeg(), "-nostdin", "-i", str(plik), "-map", "0:v:0", "-f", "null", "-"],
                              capture_output=True, text=True, check=True)
         s, fmt = parametry_z_wyjscia_ffmpeg(out.stderr)
-    md5 = subprocess.run([narzedzia.ffmpeg(), "-v", "error", "-i", str(plik), "-f", "framemd5", "-"],
-                         capture_output=True, text=True, check=True).stdout
+    md5 = subprocess.run([narzedzia.ffmpeg(), "-v", "error", "-i", str(plik), "-map", "0:v:0", "-f", "framemd5", "-"],
+                         capture_output=True, text=True, check=True).stdout  # tylko wideo: z muzyką plik ma też audio
     # wiersz framemd5: strumień, dts, pts, czas trwania, rozmiar, skrót
     pts = [int(l.split(",")[2]) for l in md5.splitlines() if l and not l.startswith("#")]
     kroki = {b - a for a, b in zip(pts, pts[1:])}
@@ -257,6 +262,124 @@ def sprawdz_mp4(plik: Path, oczekiwane_klatki, fps):
     ok = (wynik["wymiary"] == f"{SZ}x{WYS}" and wynik["fps"] == f"{fps}/1" and wynik["klatki"] == oczekiwane_klatki
           and wynik["kodek"] == "h264" and len(kroki) <= 1)
     return ok, wynik
+
+
+# ---------------------------------------------------------------- podkład muzyczny
+
+def polecenie_muzyki(ffmpeg, film: Path, muzyka: Path, wyj: Path, dlugosc_s, wyciszenie_s):
+    """Polecenie ffmpeg podkładające muzykę pod film (nie uruchamia go): wideo kopiowane, dźwięk AAC 192 kb/s 48 kHz stereo.
+
+    Muzyka jest zapętlana (-stream_loop -1 na jej wejściu), cichnie przez ostatnie wyciszenie_s sekund (0 = bez wyciszenia,
+    dłuższe od filmu = cały film) i jest docięta (-t) dokładnie do długości filmu.
+
+    >>> cmd = polecenie_muzyki("ffmpeg", Path("f.mp4"), Path("m.mp3"), Path("f.tmp"), 17.0, 2.0)
+    >>> " ".join(cmd)  # doctest: +NORMALIZE_WHITESPACE
+    'ffmpeg -y -nostdin -loglevel error -i f.mp4 -stream_loop -1 -i m.mp3 -map 0:v:0 -map 1:a:0 -c:v copy
+     -c:a aac -b:a 192k -ar 48000 -ac 2 -af afade=t=out:st=15.000:d=2.000 -t 17.000 -movflags +faststart -f mp4 f.tmp'
+    >>> i = cmd.index("-stream_loop")  # pętla dotyczy wejścia z muzyką, nie wideo
+    >>> cmd[i:i + 4]
+    ['-stream_loop', '-1', '-i', 'm.mp3']
+    >>> krotki = polecenie_muzyki("ffmpeg", Path("f.mp4"), Path("m.mp3"), Path("f.tmp"), 1.5, 2.0)
+    >>> krotki[krotki.index("-af") + 1], krotki[krotki.index("-t") + 1]  # wyciszenie dłuższe od filmu = cały film
+    ('afade=t=out:st=0.000:d=1.500', '1.500')
+    >>> "-af" in polecenie_muzyki("ffmpeg", Path("f.mp4"), Path("m.mp3"), Path("f.tmp"), 17.0, 0)
+    False
+    """
+    fade = min(max(float(wyciszenie_s), 0.0), dlugosc_s)
+    filtr = ["-af", f"afade=t=out:st={dlugosc_s - fade:.3f}:d={fade:.3f}"] if fade > 0 else []
+    return ([ffmpeg, "-y", "-nostdin", "-loglevel", "error", "-i", str(film), "-stream_loop", "-1", "-i", str(muzyka),
+             "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2"]
+            + filtr + ["-t", f"{dlugosc_s:.3f}", "-movflags", "+faststart", "-f", "mp4", str(wyj)])
+
+
+def dlugosc_pliku(plik: Path):
+    """Długość pliku (film bez dźwięku, muzyka) w sekundach: z ffprobe, a bez niego z nagłówka ffmpeg -i; None = nie odczytano."""
+    if narzedzia.ffprobe_lub_none():
+        out = subprocess.run([narzedzia.ffprobe_lub_none(), "-v", "error", "-show_entries", "format=duration",
+                              "-of", "csv=p=0", str(plik)], capture_output=True, text=True)
+        try:
+            return float(out.stdout.strip())
+        except ValueError:
+            return None
+    out = subprocess.run([narzedzia.ffmpeg(), "-nostdin", "-i", str(plik)], capture_output=True, text=True)  # kod 1: brak wyjścia
+    d = re.search(r"Duration: (\d+):(\d+):([\d.]+)", out.stderr)
+    return int(d.group(1)) * 3600 + int(d.group(2)) * 60 + float(d.group(3)) if d else None
+
+
+def audio_pliku(plik: Path):
+    """Pierwszy strumień dźwięku: {kodek, hz, kanaly, dlugosc_s}, a bez niego None.
+
+    Z ffprobe (długość strumienia); bez ffprobe z wyjścia ffmpeg: parametry z nagłówka (ffmpeg -i), długość z dekodowania
+    dźwięku (ostatnie „time=” z linii postępu, ffmpeg -map 0:a:0 -f null -).
+    """
+    if narzedzia.ffprobe_lub_none():
+        out = subprocess.run([narzedzia.ffprobe_lub_none(), "-v", "error", "-select_streams", "a:0", "-show_entries",
+                              "stream=codec_name,sample_rate,channels,duration", "-of", "json", str(plik)],
+                             capture_output=True, text=True, check=True)
+        st = json.loads(out.stdout)["streams"]
+        if not st:
+            return None
+        return {"kodek": st[0].get("codec_name"), "hz": int(st[0].get("sample_rate", 0)),
+                "kanaly": int(st[0].get("channels", 0)),
+                "dlugosc_s": float(st[0]["duration"]) if "duration" in st[0] else None}
+    out = subprocess.run([narzedzia.ffmpeg(), "-nostdin", "-i", str(plik), "-map", "0:a:0", "-f", "null", "-"],
+                         capture_output=True, text=True)
+    a = re.search(r"Stream #\S+ Audio: (\w+)[^\n]*?, (\d+) Hz, ([^,\n]+)", out.stderr)
+    t = re.findall(r"time=(\d+):(\d+):([\d.]+)", out.stderr)
+    if out.returncode != 0 or not a:
+        return None
+    return {"kodek": a.group(1), "hz": int(a.group(2)), "kanaly": {"mono": 1, "stereo": 2}.get(a.group(3).strip(), 0),
+            "dlugosc_s": int(t[-1][0]) * 3600 + int(t[-1][1]) * 60 + float(t[-1][2]) if t else None}
+
+
+def klatki_wideo(plik: Path):
+    """Skróty klatek pierwszego strumienia wideo bez dekodowania (framemd5 z -c copy): wiersze dts, pts, rozmiar, skrót."""
+    out = subprocess.run([narzedzia.ffmpeg(), "-v", "error", "-i", str(plik), "-map", "0:v:0", "-c", "copy",
+                          "-f", "framemd5", "-"], capture_output=True, text=True, check=True).stdout
+    return [l for l in out.splitlines() if l and not l.startswith("#")]
+
+
+def podloz_muzyke(film: Path, muzyka: Path, wyciszenie_s: float):
+    """Podkłada muzykę pod gotowy film jednym przebiegiem ffmpeg i podmienia film; zwraca (ok, opis jednej linii).
+
+    Wideo jest kopiowane bez ponownego kodowania, dźwięk to AAC 192 kb/s 48 kHz stereo docięty do długości wideo, z
+    wyciszeniem przez ostatnie wyciszenie_s sekund; muzyka krótsza od filmu jest zapętlana. Nowy plik powstaje obok
+    filmu (<film>.muzyka.tmp) i zastępuje go dopiero po sprawdzeniu: wideo ma te same klatki co przed (skróty pakietów)
+    i jest strumień dźwięku AAC 48000 Hz stereo o długości wideo z dokładnością 0,1 s. Przy błędzie film zostaje bez
+    zmian (ok False). Brak pliku muzyki to ostrzeżenie, nie błąd: ok True, film bez zmian i bez dźwięku.
+    """
+    film, muzyka = Path(film), Path(muzyka)
+    if not muzyka.is_file():
+        return True, f"Uwaga, nie ma pliku muzyki {muzyka}, film zostaje bez dźwięku"
+    dl, dl_muz = dlugosc_pliku(film), dlugosc_pliku(muzyka)
+    if not dl:
+        return False, f"nie odczytałem długości filmu {film}"
+    if not dl_muz:
+        return False, f"ffmpeg nie odczytał muzyki {muzyka} (uszkodzony plik?)"
+    przed = klatki_wideo(film)
+    if not przed:
+        return False, f"film {film} nie ma klatek wideo"
+    tmp = film.with_name(film.name + ".muzyka.tmp")
+    try:
+        pr = subprocess.run(polecenie_muzyki(narzedzia.ffmpeg(), film, muzyka, tmp, dl, wyciszenie_s),
+                            capture_output=True, text=True)
+        if pr.returncode != 0:
+            return False, "ffmpeg nie podłożył muzyki: " + ((pr.stderr.strip().splitlines() or ["bez komunikatu"])[-1][:300])
+        if klatki_wideo(tmp) != przed:
+            return False, "wideo po podłożeniu muzyki ma inne klatki niż przed (film bez zmian)"
+        au = audio_pliku(tmp)
+        if not au:
+            return False, "po podłożeniu muzyki nie ma strumienia dźwięku (film bez zmian)"
+        if au["dlugosc_s"] is None or abs(au["dlugosc_s"] - dl) > 0.1:
+            return False, f"dźwięk ma {au['dlugosc_s']} s, a wideo {dl:g} s, różnica ponad 0,1 s (film bez zmian)"
+        if (au["kodek"], au["hz"], au["kanaly"]) != ("aac", 48000, 2):
+            return False, f"dźwięk to {au['kodek']} {au['hz']} Hz, {au['kanaly']} kan., a miało być aac 48000 Hz stereo (film bez zmian)"
+        tmp.replace(film)
+    finally:
+        tmp.unlink(missing_ok=True)
+    fade = min(max(float(wyciszenie_s), 0.0), dl)
+    return True, (f"{muzyka.name} ({dl_muz:.1f} s{', zapętlona' if dl_muz < dl else ''}) → {au['kodek']} {au['hz']} Hz stereo, "
+                  f"{au['dlugosc_s']:.2f} s przy wideo {dl:.2f} s, wyciszenie {fade:g} s, klatki wideo bez zmian")
 
 
 # ---------------------------------------------------------------- składanie MP4 i karty osobno
@@ -393,6 +516,8 @@ def main():
                     help="ile razy szybciej gra film; domyślnie wartość 'tempo' z dane/film.json, a gdy jej nie ma 1")
     ap.add_argument("--karty-osobno", metavar="KATALOG",
                     help="zapisz też każdą kartę osobno do KATALOGU: NN-<id>.png (kadr 1080 x 1920) i karty.json")
+    ap.add_argument("--bez-muzyki", action="store_true",
+                    help="nie podkładaj muzyki z dane/film.json (klucz 'muzyka'): film zostaje bez dźwięku")
     ap.add_argument("--sprzataj", action="store_true", help="usuń katalog roboczy po udanym renderze")
     a = ap.parse_args()
 
@@ -516,6 +641,23 @@ def main():
         print(f"Sprawdzenie pliku: {spr['kodek']} {spr['wymiary']}, {spr['fps']} kl./s, {spr['klatki']} klatek "
               f"(oczekiwane {spr['klatki_oczekiwane']}), {spr['dlugosc_s']} s, kroki znaczników czasu {spr['kroki_pts']}"
               f" → {'OK' if ok else 'NIEZGODNE'}")
+
+        # muzyka: dopiero na filmie, który przeszedł sprawdzenie (wideo bez dźwięku); potem to samo sprawdzenie klatek
+        muzyka = str(ust.get("muzyka") or "").strip()
+        if not muzyka:
+            print("Muzyka: pusty albo brak klucza 'muzyka' w ustawieniach, film bez dźwięku")
+        elif a.bez_muzyki:
+            print("Muzyka: pominięta (--bez-muzyki), film bez dźwięku")
+        elif not ok:
+            print("Muzyka: pominięta, film nie przeszedł sprawdzenia")
+        else:
+            muz_p = SKILL / Path(muzyka).expanduser()
+            m_ok, m_opis = podloz_muzyke(wyj, muz_p, max(0.0, float(ust.get("muzyka_wyciszenie_s", 2.0))))
+            if m_ok and muz_p.is_file():
+                ok, spr = sprawdz_mp4(wyj, len(plan), fps_out)
+                m_opis += f"; sprawdzenie klatek po podłożeniu: {'OK' if ok else 'NIEZGODNE'}"
+            ok = ok and m_ok
+            print(f"Muzyka: {m_opis}")
 
         # karty osobno
         if a.karty_osobno:

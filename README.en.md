@@ -12,7 +12,7 @@ AI Wrapped, a Spotify Wrapped style year in review for your work with AI coding 
 
 A local page where you watch your video. Two buttons download the video and the card images (a ZIP file with PNG images). The same files are in `~/AI-Wrapped-2026/`:
 
-- **a video**, 9:16 (1080 × 1920, about a minute and a half), made of your cards with transitions between them, played 1.23 times faster,
+- **a video**, 9:16 (1080 × 1920, about a minute and a half), made of your cards with transitions between them and a music track, played 1.23 times faster,
 - **an image of every card** (PNG), also packed in one ZIP file.
 
 The cards, in order: Cover, Tokens, Agent share (only if you use at least two agents), Day streak (your year as a 3D calendar), Prompts per day, Catchphrases (which phrases from a fixed list you write to the agent most often; the card uses one of 20 layouts), Kind of work, Type (one of 27 animals, each with a pixel-art emblem), Comparison with others (only with your consent; with 100 or more participants, only when your result is in the better half) and Character sheet.
@@ -48,6 +48,6 @@ Already installed? Type `make my AI Wrapped for this year`.
 
 ## License and credits
 
-Code: [MIT](LICENSE). Fonts Bricolage Grotesque and Figtree (embedded in `karty/fonts.css`): SIL Open Font License 1.1, license texts in `licencje/`. Agent icons: [Lobe Icons](https://github.com/lobehub/lobe-icons) (MIT). Claude Code, Codex and Antigravity names and logos belong to their owners; this is an independent project, not affiliated with Anthropic, OpenAI or Google.
+Code: [MIT](LICENSE). Fonts Bricolage Grotesque and Figtree (embedded in `karty/fonts.css`): SIL Open Font License 1.1, license texts in `licencje/`. Agent icons: [Lobe Icons](https://github.com/lobehub/lobe-icons) (MIT). Music in the video: generated with Google Lyria 3 Pro, terms of use in `licencje/MUZYKA.md`. Claude Code, Codex and Antigravity names and logos belong to their owners; this is an independent project, not affiliated with Anthropic, OpenAI or Google.
 
 Author: [Łukasz Hodorowicz](https://lukaszhodorowicz.pl).

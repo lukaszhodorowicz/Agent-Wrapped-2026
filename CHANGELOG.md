@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- A music track under the video (`dane/muzyka.mp3`, generated with Google Lyria 3 Pro; terms in `licencje/MUZYKA.md`). `--bez-muzyki` turns it off.
+- The agent asks for the signature and the consent in choice dialogs; the consent text is fixed and lists exactly what is sent.
+- README in Polish by default, English in `README.en.md`.
+
 ## 0.1.0 (2026-12-20)
 
 First public version.

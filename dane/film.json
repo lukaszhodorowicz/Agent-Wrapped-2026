@@ -9,10 +9,14 @@
     "przejscia.start_nastepnej_ms: chwila przejścia, w której karta następna rusza ze swoją animacją (wcześniej stoi jej pierwsza klatka); domyślnie chwila, gdy karta następna stoi już na miejscu.",
     "rozmycie_px: rozmycie szarpnięcia w kadrze 1080 px; wzór miał blur(10px) na scenie szerokiej ok. 427 px (okno 1440 x 800), czyli 10 * 1080 / 427.",
     "wjazd: punkt wjazdu w panel (transform-origin) dla przejścia dive po tej karcie; 'auto' = środek panelu (.panel) karty, bez panelu '50% 21%' jak we wzorze.",
-    "tempo: ile razy szybciej gra cały film (z czasem na czytanie); karty i przejścia nagrywane z krokiem zegara tempo/fps s, składane w fps kl./s. 1 = bez przyspieszenia."
+    "tempo: ile razy szybciej gra cały film (z czasem na czytanie); karty i przejścia nagrywane z krokiem zegara tempo/fps s, składane w fps kl./s. 1 = bez przyspieszenia.",
+    "muzyka: podkład pod filmem, ścieżka pliku audio względem katalogu skilla (dane/muzyka.mp3); pusty ciąg albo brak klucza = film bez dźwięku. Po złożeniu filmu film.py dokleja ją ffmpeg (wideo bez ponownego kodowania, dźwięk AAC 192 kb/s, 48 kHz, stereo), tnie dokładnie do długości filmu, a gdy jest krótsza, zapętla. Opcja --bez-muzyki pomija podkład.",
+    "muzyka_wyciszenie_s: ile ostatnich sekund filmu muzyka cichnie do zera (afade out); 0 = bez wyciszenia."
   ],
   "fps": 30,
   "tempo": 1.23,
+  "muzyka": "dane/muzyka.mp3",
+  "muzyka_wyciszenie_s": 2.0,
   "czytanie": {
     "sekundy_na_slowo": 0.3,
     "zapas": 1.0,

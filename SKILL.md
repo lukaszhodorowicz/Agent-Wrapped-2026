@@ -140,7 +140,7 @@ Co kilka minut czytasz `~/.cache/rok-z-agentem/postep.json` (pola `gotowe` i `ws
 
 Koniec: skrypt kończy się kodem 0. Przy błędzie kończy się innym kodem, a poprzedni eksport w folderze zostaje nietknięty. Kolejność kart, przejścia i tempo filmu (×1,23) są w `dane/film.json`. Karta Udział agentów wypada, gdy wszystkie polecenia idą do jednego agenta; karta Porównanie bez zgody albo przy słabym wyniku. Zanim pokażesz wynik, obejrzyj sam kilka obrazów kart z `~/AI-Wrapped-R/karty/`: czy liczby i podpis się zgadzają.
 
-W `~/AI-Wrapped-R/` powstają: `film/ai-wrapped-R.mp4`, `karty/NN-nazwa.png` (obraz każdej karty), `ai-wrapped-R-obrazy.zip` (obrazy kart w jednym pliku) i `index.html` (strona).
+W `~/AI-Wrapped-R/` powstają: `film/ai-wrapped-R.mp4` (z podkładem muzycznym z `dane/muzyka.mp3`; `--bez-muzyki` w `bin/film.py` go wyłącza), `karty/NN-nazwa.png` (obraz każdej karty), `ai-wrapped-R-obrazy.zip` (obrazy kart w jednym pliku) i `index.html` (strona).
 
 ## Krok 7: strona
 
